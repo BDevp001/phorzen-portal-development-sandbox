@@ -1,0 +1,121 @@
+{
+  "title": "Local document interaction feed v1",
+  "type": "object",
+  "additionalProperties": false,
+  "required": [
+    "contractVersion",
+    "mode",
+    "practiceId",
+    "timeZone",
+    "delivery",
+    "creditSource",
+    "events",
+    "nextCursor",
+    "hasMore"
+  ],
+  "properties": {
+    "contractVersion": {
+      "const": 1
+    },
+    "mode": {
+      "const": "synthetic-local-only"
+    },
+    "practiceId": {
+      "type": "string",
+      "minLength": 1
+    },
+    "timeZone": {
+      "type": "string",
+      "minLength": 1
+    },
+    "delivery": {
+      "const": "none"
+    },
+    "creditSource": {
+      "const": false
+    },
+    "nextCursor": {
+      "type": [
+        "string",
+        "null"
+      ]
+    },
+    "hasMore": {
+      "type": "boolean"
+    },
+    "events": {
+      "type": "array",
+      "maxItems": 100,
+      "items": {
+        "type": "object",
+        "additionalProperties": false,
+        "required": [
+          "id",
+          "sourceEventId",
+          "type",
+          "practiceId",
+          "requirementId",
+          "versionId",
+          "occurredAt",
+          "recordedAt",
+          "label",
+          "currentDisposition",
+          "currentlyApproved"
+        ],
+        "properties": {
+          "id": {
+            "type": "string",
+            "minLength": 1
+          },
+          "sourceEventId": {
+            "type": "string",
+            "minLength": 1
+          },
+          "practiceId": {
+            "type": "string",
+            "minLength": 1
+          },
+          "requirementId": {
+            "type": "string",
+            "minLength": 1
+          },
+          "versionId": {
+            "type": "string",
+            "minLength": 1
+          },
+          "occurredAt": {
+            "type": "string",
+            "minLength": 1
+          },
+          "recordedAt": {
+            "type": "string",
+            "minLength": 1
+          },
+          "type": {
+            "enum": [
+              "DocumentReceived",
+              "StaffDocumentApproved"
+            ]
+          },
+          "label": {
+            "enum": [
+              "Document received",
+              "Document approved by the team"
+            ]
+          },
+          "currentDisposition": {
+            "enum": [
+              "pending",
+              "approved",
+              "returned",
+              "void"
+            ]
+          },
+          "currentlyApproved": {
+            "type": "boolean"
+          }
+        }
+      }
+    }
+  }
+}

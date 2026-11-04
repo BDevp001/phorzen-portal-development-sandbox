@@ -1,0 +1,23 @@
+# Accepted internal workspace and database CA — local integration candidate
+
+Components: internal workspace + IW1 remediation 98260600a3b7472fdbf67095343014cc35b0f8be and database-only public CA repair 1d42d0833a8d7a0fc2854e1142b4b4db93599c2b. Both histories are retained by a real two-parent merge. Their shared ancestor is 4594d566351a891a26ed152d493f0462bbeca2c4. This combines the accepted changes rather than rebuilding/reimplementing them.
+
+No runtime conflict occurred. Conflicts were confined to AGENTS.md, the platform-name documentation reference and historical verification JSON. Instructions retain both scope histories under a new integration authorization. The verified internal branch's documentation fix is retained. Historical evidence/navigation and original browser reports stay frozen; all newly reproduced reports are explicitly evidence/integration-internal-ca. No integrity or safety guard was weakened.
+
+Runtime bytes are exact: every existing client/internal shell, queue, review, recovery, route and provider presentation module matches 9826060; pg-provider, database-ca and health match 1d42d08. All other accepted domain, authentication, storage, persistence and service files match their accepted component. The later optional TLS diagnostic refinement is not included. This is a combination only, with no new feature or policy defaults.
+
+The runnable candidate therefore contains familiar internal staff/admin/supervisor operations distinct from provider tracking; one-action document review with derived task/readiness/history/credit; role/practice restrictions and actor/operation recovery; visible current correction requests despite older valid approvals; accepted payer/operations services; and strict, database-scoped public Supabase CA configuration. rejectUnauthorized and pinned hostname are unchanged. Tenant/auth authority is still server-owned. Local fake identities stay excluded from hosted artifacts. Five unresolved policies and future task distribution remain gated.
+
+## Reproduced verification
+
+Full standard command `npm run verify -- --consolidation --navigation`: 836/836 supplied cases, zero skips/failures, all 33 steps including typecheck/build/source safety/syntax and six migration rehearsals. This includes the accepted recovery, stale-response, role/scope, IW1 reopened/returned/replacement, CA hash/hostname/wrong-CA, and permission/idempotency regression suites. There are no new mirrored implementation tests in this integration.
+
+Supplied offline browser: 11/11 scenarios. Retained independent reviewer model cases: 7/7. Retained reviewer browser cases and package checks are recorded in this candidate's new evidence/external release checkpoint. Reviewer-authored test reruns by the producer are not independent acceptance of the merge. Browser runs use disposable headless Chrome profiles, intercepted local synthetic handlers/private objects and no existing user browser, password manager, real account or provider. All browser contexts close. Standard socket fixtures use normal approved require_escalated execution with an external TMPDIR and numeric-loopback guard excluding billing4198; no denial was bypassed.
+
+101 preservation checks cover exact accepted runtime combination, both frozen component HEAD/clean trees and the original portal's saved HEAD/dirty status plus twelve source hashes. Original portal remains c81634d5722a03e2cda4cd2435ee12b5bca7fffe. No original data/configuration was copied. New external artifact manifest/hash attestation follows source freeze and must pass local release verifier, standalone checker and retained config/redaction boundary cases.
+
+## Limits and next step
+
+This candidate has not been deployed and is not production-ready. Real hosted Supabase Auth, actual role sign-ins, private uploads, snapshot/UUID bootstrap, DB connection and deployment protection behavior have not been reverified by this local task. Existing accepted component hosted evidence does not establish this merge's hosted acceptance. The four real synthetic Auth accounts and protected password-entry flow remain owner/browser-worker work; no credentials, account, permission, cloud setting, real data, notification or external payer action was created here. No canceled upload was retried.
+
+Next: independently review the frozen integration, confirm source/module preservation and reproduce the combined recovery/role/browser and artifact checks. Only after parent direction and applicable hosted gates should the deployment worker consider a future artifact. Broader original-module parity and final visual approval remain outside this integration; no speculative feature work was added.

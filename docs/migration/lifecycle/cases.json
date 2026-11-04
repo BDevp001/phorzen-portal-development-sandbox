@@ -1,0 +1,260 @@
+{
+  "synthetic": true,
+  "fixtureId": "synthetic-lifecycle-contract",
+  "legacyEnvelope": {
+    "applications": [
+      {
+        "id": "synthetic-app-a",
+        "client_id": "synthetic-client-a",
+        "provider_id": "synthetic-provider-a",
+        "insurance_id": "synthetic-payer",
+        "plan_id": "synthetic-plan-a",
+        "state_id": "synthetic-state-a",
+        "status": "Active in Network",
+        "network_participation": "in_network",
+        "submitted_at": "2026-06-04T10:30:00.000Z",
+        "submission_tracking_id": "SYN-OLD-TRACK-7",
+        "submitted_over_phone": true,
+        "submission_proof_document_id": null,
+        "submission_proof_uploaded_at": null,
+        "dependency_target": null,
+        "dependency_reason": null
+      },
+      {
+        "id": "synthetic-app-b",
+        "client_id": "synthetic-client-a",
+        "provider_id": "synthetic-provider-b",
+        "insurance_id": "synthetic-payer",
+        "plan_id": "synthetic-plan-b",
+        "state_id": "synthetic-state-a",
+        "status": "Pending",
+        "network_participation": null,
+        "submitted_at": null,
+        "submission_tracking_id": null,
+        "submitted_over_phone": false,
+        "submission_proof_document_id": null,
+        "submission_proof_uploaded_at": null,
+        "dependency_target": null,
+        "dependency_reason": null
+      },
+      {
+        "id": "synthetic-app-unknown",
+        "client_id": "synthetic-client-b",
+        "provider_id": "synthetic-provider-c",
+        "insurance_id": "synthetic-payer",
+        "plan_id": null,
+        "state_id": "synthetic-state-b",
+        "status": " Legacy Custom State ",
+        "network_participation": null,
+        "submitted_at": null,
+        "submission_tracking_id": null,
+        "submitted_over_phone": null,
+        "submission_proof_document_id": null,
+        "submission_proof_uploaded_at": null,
+        "dependency_target": null,
+        "dependency_reason": null
+      }
+    ],
+    "historicalTotals": {
+      "firstSubmissions": 7,
+      "fullResubmissions": 2,
+      "denials": 1,
+      "verification": "legacy-as-stored"
+    },
+    "historicSentVersions": [
+      {
+        "id": "synthetic-sent-v1",
+        "applicationId": "synthetic-app-a",
+        "versionId": "synthetic-document-v1",
+        "originRequirementId": "synthetic-req-original",
+        "contextAtSend": "synthetic-req-original",
+        "digest": "synthetic-digest-v1",
+        "sentAt": "2026-06-04T10:30:00.000Z"
+      }
+    ]
+  },
+  "cases": [
+    {
+      "id": "first-actual-send-once",
+      "expected": [
+        "preparation has no send count",
+        "true scoped prerequisites required",
+        "one actual initial send",
+        "one next applicable work",
+        "original submittedAt immutable"
+      ]
+    },
+    {
+      "id": "approval-only-dependency",
+      "expected": [
+        "submission permitted when submission gates met",
+        "approval dependency remains tracked",
+        "prerequisite proof not counted as resend"
+      ]
+    },
+    {
+      "id": "supplemental-response",
+      "expected": [
+        "specific request and deadline preserved",
+        "approved exact versions required",
+        "one actual supplemental response",
+        "zero initial or full-resubmission increments",
+        "unrelated work continues"
+      ]
+    },
+    {
+      "id": "full-corrected-resend",
+      "expected": [
+        "factual resend instruction or rejection context",
+        "affected corrections reviewed",
+        "actual full resend counted once",
+        "initial date and count unchanged",
+        "no fabricated intermediate status"
+      ]
+    },
+    {
+      "id": "phone-final-written-pending",
+      "expected": [
+        "actual reference and call context required",
+        "exact effective scope/date preserved",
+        "one written-proof task same owner",
+        "conditions/no-hold enforced",
+        "no extra routine approval gate"
+      ]
+    },
+    {
+      "id": "later-matching-letter",
+      "expected": [
+        "normal exact-version review",
+        "explicit scope/outcome/effective match",
+        "evidence additive",
+        "active state/date/counts unchanged",
+        "client-safe receipt history",
+        "no second unchanged approval alert",
+        "no new contact credit"
+      ]
+    },
+    {
+      "id": "contradictory-letter",
+      "expected": [
+        "cannot use quiet-match path",
+        "incoming evidence retained",
+        "prior final outcome protected",
+        "admin approval required for reversal"
+      ]
+    },
+    {
+      "id": "partial-approval",
+      "expected": [
+        "only exact application outcome changes",
+        "other provider/plan/location scope remains pending",
+        "no practice cascade"
+      ]
+    },
+    {
+      "id": "exact-sent-version",
+      "expected": [
+        "sent snapshot immutable",
+        "later replacement additive",
+        "placement correction does not rewrite old sent context",
+        "original digest/version retained"
+      ]
+    },
+    {
+      "id": "duplicate-outcome",
+      "expected": [
+        "idempotent retry one event",
+        "same real event verified across app/date/evidence",
+        "different evidence/date/scope not auto duplicate",
+        "historical originals and correction audit retained"
+      ]
+    },
+    {
+      "id": "legacy-new-action",
+      "expected": [
+        "new actual action only",
+        "unknown old submittedAt stays null",
+        "no first-ever inference from absent new events",
+        "legacy totals remain separate",
+        "current scope/evidence gates apply"
+      ]
+    },
+    {
+      "id": "client-history",
+      "expected": [
+        "dated plain summary and supplied reference",
+        "multiple actual interactions preserved",
+        "raw notes and future followup schedule internal",
+        "unsupported note no verified credit"
+      ]
+    },
+    {
+      "id": "effective-activation",
+      "expected": [
+        "verified prospective final basis",
+        "exact date reached",
+        "conditions met and no contradictory hold",
+        "one activation with no new submission/contact credit",
+        "date correction history preserves old/new"
+      ]
+    },
+    {
+      "id": "timestamp-boundary",
+      "expected": [
+        "occurredAt separate recordedAt",
+        "UTC/source instant preserved",
+        "Karachi occurrence credit date",
+        "client practice IANA display",
+        "no blind state timezone inference"
+      ]
+    }
+  ],
+  "prospectiveEpisode": {
+    "applicationId": "synthetic-app-current",
+    "submittedAt": "2026-10-20T13:30:00.000Z",
+    "networkParticipation": "in_network",
+    "status": "Active in Network",
+    "finalPhone": {
+      "occurredAt": "2026-10-27T20:30:00.000Z",
+      "recordedAt": "2026-10-28T12:40:00.000Z",
+      "reference": "SYN-FINAL-PHONE-81",
+      "channel": "phone",
+      "effectiveAt": "2026-10-27T05:00:00.000Z",
+      "conditionsMet": true,
+      "hold": false
+    },
+    "evidence": [
+      {
+        "id": "synthetic-evidence-original",
+        "kind": "submission-reference",
+        "reference": "SYN-ORIGINAL-43",
+        "at": "2026-10-20T13:30:00.000Z"
+      },
+      {
+        "id": "synthetic-evidence-phone",
+        "kind": "final-phone-reference",
+        "reference": "SYN-FINAL-PHONE-81",
+        "at": "2026-10-27T20:30:00.000Z"
+      },
+      {
+        "id": "synthetic-evidence-letter",
+        "kind": "reviewed-final-letter",
+        "versionId": "synthetic-reviewed-letter-v1",
+        "applicationId": "synthetic-app-current",
+        "effectiveAt": "2026-10-27T05:00:00.000Z",
+        "reviewedAt": "2026-10-29T12:00:00.000Z"
+      }
+    ],
+    "expectedAfterMatchingLetter": {
+      "submittedAt": "2026-10-20T13:30:00.000Z",
+      "status": "Active in Network",
+      "networkParticipation": "in_network",
+      "firstSubmissionCount": 1,
+      "fullResubmissionCount": 0,
+      "approvalAlertCount": 1,
+      "newContactCreditFromLetter": 0,
+      "writtenProofTask": "complete",
+      "evidenceCount": 3
+    }
+  }
+}

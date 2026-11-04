@@ -1,0 +1,21 @@
+{
+  "version": 1,
+  "status": "inert-schema-interface-not-an-applied-migration",
+  "syntheticOnly": true,
+  "tables": {
+    "portal_private.environment_sentinel": {
+      "columns": {"environment_id": "text primary key", "project_ref": "text not null"},
+      "browserGrants": false
+    },
+    "portal_private.runtime_snapshots": {
+      "columns": {"environment_id": "text primary key references environment_sentinel", "revision": "bigint nonnegative", "payload": "jsonb not null"},
+      "payload": {"version": 1, "state": "accepted synthetic domain State", "bindings": "server-managed subject to actor and explicit practiceIds", "uploads": "private pending/object-verified intents; no fabricated domain receipt"},
+      "browserGrants": false,
+      "writeContract": "one FOR UPDATE lock and one atomic JSONB revision update; no cached authority"
+    }
+  },
+  "automaticCreation": false,
+  "automaticSeed": false,
+  "outboundJobs": false,
+  "futureGate": "Reviewed physical schema, restricted DB role/RLS, driver/TLS/pool and provider wiring; no real data in this bridge"
+}

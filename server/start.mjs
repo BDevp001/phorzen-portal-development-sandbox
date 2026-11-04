@@ -1,0 +1,18 @@
+import { installNoOutboundGuard } from './network-guard.mjs';
+installNoOutboundGuard();
+const { createApp } = await import('./app.mjs');
+if (process.env.HOST && process.env.HOST!=='127.0.0.1') throw new Error('Only 127.0.0.1 is permitted.');
+if (process.env.NODE_ENV==='production') throw new Error('Local V2 cannot start as production.');
+const slice=process.env.LOCAL_SLICE??'foundation';
+if(!['foundation','lifecycle','operations','journeys','portal','document-feedback'].includes(slice))throw new Error('Unknown local slice.');
+const variant=process.env.LOCAL_FIXTURE_VARIANT??'';
+if(variant!==''&&!(slice==='lifecycle'&&['lifecycle-remediation','proof-task-remediation'].includes(variant)))throw new Error('Unknown isolated fixture variant.');
+const port=Number(process.env.PORT??(slice==='document-feedback'?4795:slice==='portal'?4796:slice==='journeys'?4792:slice==='operations'?4791:slice==='lifecycle'?4787:4786));
+if(!Number.isInteger(port)||port<1024||port>65535)throw new Error('Invalid local port.');
+const {resolve}=await import('node:path');
+const {fileURLToPath}=await import('node:url');
+const statePath=resolve(fileURLToPath(new URL('..',import.meta.url)),'data',slice==='document-feedback'?'document-feedback-state.json':slice==='portal'?'portal-state.json':slice==='journeys'?'journeys-state.json':slice==='operations'?'operations-state.json':variant==='proof-task-remediation'?'proof-task-remediation-state.json':variant==='lifecycle-remediation'?'lifecycle-remediation-state.json':slice==='lifecycle'?'lifecycle-state.json':'local-state.json');
+const {server,store}=createApp({slice,statePath});
+for(const signal of ['SIGINT','SIGTERM'])process.once(signal,()=>server.close(()=>process.exit(0)));
+server.once('error',error=>{store.close();process.stderr.write(`Local listener failed: ${error.code??'UNKNOWN'}\n`);process.exitCode=1;});
+server.listen(port,'127.0.0.1',()=>process.stdout.write(`Phorzen V2 synthetic local workspace: http://127.0.0.1:${port}\nExternal delivery and network connections disabled.\n`));

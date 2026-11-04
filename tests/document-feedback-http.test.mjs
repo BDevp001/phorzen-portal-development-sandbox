@@ -1,0 +1,18 @@
+import test from 'node:test';
+import assert from 'node:assert/strict';
+import {mkdtempSync,rmSync,readFileSync} from 'node:fs';
+import {tmpdir} from 'node:os';
+import {join} from 'node:path';
+import {createApp} from '../server/app.mjs';
+async function fixture(t,slice='document-feedback'){
+ const dir=mkdtempSync(join(tmpdir(),'feedback-http-')),app=createApp({slice,statePath:join(dir,'state.json')});
+ await new Promise(resolve=>app.server.listen(0,'127.0.0.1',resolve));
+ t.after(async()=>{await new Promise(resolve=>app.server.close(resolve));rmSync(dir,{recursive:true,force:true});});
+ const origin=`http://127.0.0.1:${app.server.address().port}`;
+ return {...app,origin,get:async(query='actorId=client-avery')=>{const res=await fetch(`${origin}/api/document-interactions?${query}`);return {res,body:await res.json()};},command:async c=>{const res=await fetch(`${origin}/api/command`,{method:'POST',headers:{origin,'content-type':'application/json'},body:JSON.stringify(c)});assert.equal(res.status,200);return res.json();}};
+}
+const upload={type:'upload',actorId:'client-avery',key:'SYN-HTTP-FEEDBACK',requirementId:'req-w9',source:'portal',fileName:'synthetic-http-feedback.txt',receivedAt:'2026-10-28T10:00:00Z',syntheticContent:'SYNTHETIC HTTP feedback'};
+test('HTTP feed exposes only persisted receipt/approval and polls without repeating canonical events',async t=>{const f=await fixture(t);let r=await f.get();assert.equal(r.res.status,200);assert.deepEqual(r.body.events,[]);const {result}=await f.command(upload);r=await f.get();assert.equal(r.body.events[0].type,'DocumentReceived');const cursor=r.body.nextCursor;const before=readFileSync(f.store.path,'utf8');r=await f.get(`actorId=client-avery&after=${cursor}`);assert.deepEqual(r.body.events,[]);assert.equal(readFileSync(f.store.path,'utf8'),before);await f.command({type:'review',actorId:'staff-maya',key:'SYN-HTTP-FEEDBACK-APPROVE',requirementId:'req-w9',versionId:result.versionId,decision:'approved'});r=await f.get(`actorId=client-avery&after=${cursor}`);assert.equal(r.body.events.length,1);assert.equal(r.body.events[0].type,'StaffDocumentApproved');assert.equal(r.body.events[0].versionId,result.versionId);await f.command(upload);assert.equal((await f.get()).body.events.length,2);assert.equal(r.res.headers.get('cache-control'),'no-store');});
+test('HTTP feed rechecks current client/practice scope and rejects malformed selectors',async t=>{const f=await fixture(t);for(const query of ['actorId=staff-maya','actorId=admin-robin','actorId=client-other&practiceId=p1','actorId=unknown'])assert.equal((await f.get(query)).res.status,403);for(const query of ['actorId=client-avery&after=unknown','actorId=client-avery&after=','actorId=client-avery&limit=0','actorId=client-avery&limit=Infinity','actorId=client-avery&limit=1.1'])assert.equal((await f.get(query)).res.status,400);});
+for(const slice of ['foundation','lifecycle','operations'])test(`prior ${slice} HTTP mode keeps feedback disabled`,async t=>{const f=await fixture(t,slice);const r=await f.get();assert.equal(r.res.status,400);assert.equal(r.body.code,'COMMAND_DISABLED');});
+test('HTTP feed sees no uncommitted upload after audit failure and exact retry creates one receipt',async t=>{const f=await fixture(t);f.store.beforeCommit=()=>{throw Error('SYNTHETIC audit persistence failure');};const res=await fetch(`${f.origin}/api/command`,{method:'POST',headers:{origin:f.origin,'content-type':'application/json'},body:JSON.stringify(upload)});assert.equal(res.status,500);assert.deepEqual((await f.get()).body.events,[]);f.store.beforeCommit=undefined;await f.command(upload);assert.equal((await f.get()).body.events.length,1);});

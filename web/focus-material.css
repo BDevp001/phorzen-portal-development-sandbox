@@ -1,0 +1,59 @@
+/* R15: one recorded update on phone, a calmer desktop, real raster materials. */
+.r15-latest-line{position:relative;display:flex;align-items:center;justify-content:center;gap:9px;width:100%;min-height:48px;padding:0 0 15px;margin:0 0 12px;border:0;background:transparent;color:#233b5f;font-family:inherit;font-size:17px;font-weight:500;line-height:1.4;letter-spacing:-.45px;text-align:center}
+.r15-latest-line>span:last-child{white-space:nowrap;overflow:hidden;text-overflow:ellipsis}
+.r15-latest-line:focus-visible{outline:3px solid #355ed3;outline-offset:3px;border-radius:10px}
+.r15-update-check{display:grid;place-items:center;width:22px;height:22px;flex-shrink:0;border-radius:50%;border:1px solid #c5d3e6;color:#355ed3;background:#fff}
+.r15-update-check .icon{width:12px;height:12px}
+.r15-no-update{font-size:15px;font-weight:400;color:#536781}
+.r12-first-screen{padding-top:19px}
+.r12-first-screen .r9-gauge{isolation:isolate}
+.r12-first-screen .r9-gauge:after{display:none;content:none}
+.r15-earned-update .r9-gauge-active{animation:r15-earned-ticks 4.8s ease both}
+.r15-earned-update .r15-update-check{animation:r15-earned-check 4.8s ease both}
+@keyframes r15-earned-ticks{0%,100%{stroke:#355ed3;filter:none}18%,72%{stroke:#1e58ea;filter:drop-shadow(0 0 3px #355ed330)}}
+@keyframes r15-earned-check{0%{background:#fff;color:#355ed3}18%,75%{background:#e5efff;border-color:#9db8ec;color:#1c4cb1}100%{background:#fff;color:#355ed3}}
+.r15-material-section{position:relative;isolation:isolate}
+.r15-material-backdrop{position:absolute;inset:-24px -22px;overflow:hidden;contain:paint;pointer-events:none;z-index:-1}
+.r15-material-backdrop:before{content:'';position:absolute;display:block;width:500px;max-width:125%;height:360px;background-repeat:no-repeat;background-size:contain;background-position:center;opacity:.17;pointer-events:none}
+.r15-material-ribbon:before{background-image:url('/assets/materials/ribbed-glass-ribbon.webp');right:-90px;bottom:-50px}
+.r15-material-fins:before{background-image:url('/assets/materials/frosted-glass-fins.webp');left:-100px;top:-20px;opacity:.13}
+.r15-material-section .r13-report-card{background:color-mix(in srgb,var(--payer-tint,#edf2fa) 68%,white)}
+.r15-material-section .r13-report-card.r11-provider-card{background:#f0f4fa}
+@media(min-width:1100px){
+ body[data-role=client]{padding-left:0}
+ .r14-desktop-rail{display:none!important}
+ body[data-role=client]>.mobile-nav{display:grid}
+ body[data-role=client] .c6-demo,body[data-role=client] .c6-shell main,body[data-role=client] .c6-footer{max-width:1040px}
+ body[data-role=client][data-page=home] .c6-shell #main:has(.r12-first-screen){display:block!important;padding-top:12px}
+ .r11-hero-surface{display:grid;grid-template-columns:minmax(0,1fr) minmax(0,1fr);gap:58px;align-items:center;padding:12px 0 32px;margin:0 0 40px;border-bottom:1px solid #e0e6f0}
+ .r12-first-screen{--r12-gauge-width:min(calc(100cqw + 16px),460px);padding:15px 0 0}
+ .r15-latest-line{display:none}
+ .r12-instant-actions .r11-current-task h2{font-size:30px!important;line-height:1.2!important;max-width:390px}
+ .r12-instant-actions .r11-current-task>.c6-footnote{font-size:13px!important;max-width:390px}
+ .r12-instant-actions .r11-current-task>.c6-primary{margin-top:22px;min-height:54px}
+ .r12-first-screen .r9-gauge-caption{font-size:12px!important}
+ .r13-progress-tools{margin:7px 0 19px;gap:22px}
+ .r12-scope-caption{margin-bottom:10px!important}
+ .r13-stat-link{min-height:89px;padding-top:12px;padding-bottom:8px;border-bottom:0}
+ .r13-stat-link>strong{font-size:27px}.r13-stat-cue{top:46px}
+ .r12-hero-stages .r13-stat-link progress{position:absolute;clip:rect(0,0,0,0);width:1px;height:1px;overflow:hidden}
+ .r14-offer-row{margin-top:24px;padding-top:14px}.r14-offer-row>small{display:none}
+ .r11-hero-surface~.r8-provider-section,.r11-hero-surface~.r8-payers{max-width:none;width:100%;margin:0 0 38px!important;padding:0!important}
+ .r8-provider-section .c6-section-heading,.r8-payers .c6-section-heading{min-height:36px;margin-bottom:14px}
+ .r8-provider-section h2,.r8-payers h2{font-size:23px!important}
+ .r15-material-backdrop:before{width:570px;max-width:70%;height:380px;opacity:.15}
+ .r15-material-ribbon:before{bottom:-25px;right:10px}.r15-material-fins:before{left:auto;right:30px;top:-20px;opacity:.12}
+ .r11-hero-surface~.c6-service-row{max-width:none;width:100%;margin-top:0!important}
+ .r11-hero-surface~.c6-soft-link{max-width:none;width:100%;margin-top:24px!important}
+ .r14-review-link{margin-top:10px;font-size:10px}
+ body[data-role=client] .c6-footer{padding-bottom:125px}
+ .r11-detail-top,.r11-detail-content{max-width:816px}
+ .r11-detail-content:has(.r12-provider-summary){display:block}
+ .r11-detail-content:has(.r12-provider-summary)>.r12-provider-title{margin:18px 0 30px}
+ .r11-detail-content:has(.r12-provider-summary)>.r12-provider-summary{margin:0 0 32px}
+ .r11-detail-content:has(.r12-provider-summary)>.r12-provider-current,.r11-detail-content:has(.r12-provider-summary)>.r12-provider-work{margin:32px 0;padding:0}
+ .r11-detail-content:has(.r12-provider-summary)>.r12-provider-work .c6-history{display:block}
+ .r11-detail-content:has(.r12-provider-summary)>.r8-payers{margin-top:35px}
+}
+@media(max-width:360px){.r15-latest-line{font-size:15px;gap:7px;letter-spacing:-.4px}.r15-update-check{width:20px;height:20px}}
+@media(prefers-reduced-motion:reduce){.r15-earned-update .r9-gauge-active,.r15-earned-update .r15-update-check{animation:none!important}.r15-earned-update .r15-update-check{background:#e5efff;color:#1c4cb1}.r15-material-backdrop:before{transform:none}}

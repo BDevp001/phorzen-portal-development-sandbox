@@ -1,0 +1,8 @@
+import {readFileSync,writeFileSync,mkdirSync,mkdtempSync,symlinkSync,cpSync} from 'node:fs';
+import {resolve} from 'node:path';
+import {tmpdir} from 'node:os';
+import {createHash} from 'node:crypto';
+import {spawnSync} from 'node:child_process';
+const root=resolve(new URL('..',import.meta.url).pathname),original=resolve(root,'testing-local/independent-auth'),out=resolve(root,'evidence/auth-settlement/independent-logout'),scratch=mkdtempSync(resolve(tmpdir(),'portal-auth-review-')),hashes=JSON.parse(readFileSync(resolve(original,'original-hashes.json'),'utf8')),runtimeSHA256=createHash('sha256').update(readFileSync(resolve(root,'web/portal.mjs'))).digest('hex');
+for(const [name,hash]of Object.entries(hashes)){const bytes=readFileSync(resolve(original,name));if(createHash('sha256').update(bytes).digest('hex')!==hash)throw Error('INDEPENDENT_REPRO_CHANGED');writeFileSync(resolve(scratch,name),bytes);}symlinkSync(root,resolve(scratch,'portal'),'dir');mkdirSync(out,{recursive:true});
+const run=spawnSync(process.execPath,[resolve(scratch,'reviewer-late-logout.mjs')],{cwd:scratch,encoding:'utf8'});writeFileSync(resolve(out,'run.txt'),(run.stdout??'')+(run.stderr??''));cpSync(resolve(scratch,'reviewer-logout-evidence'),resolve(out,'browser'),{recursive:true});if(createHash('sha256').update(readFileSync(resolve(root,'web/portal.mjs'))).digest('hex')!==runtimeSHA256)throw Error('SOURCE_CHANGED_DURING_REPRO');writeFileSync(resolve(out,'verification.json'),JSON.stringify({ok:run.status===0,exitCode:run.status,originalHashes:hashes,sourceRoot:root,runtimeSHA256,scratch,cloudChanges:0},null,2)+'\n');process.stdout.write((run.stdout??'')+(run.stderr??''));process.exitCode=run.status===0?0:1;

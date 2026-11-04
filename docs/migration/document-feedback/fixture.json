@@ -1,0 +1,45 @@
+{
+  "synthetic": true,
+  "realImportEnabled": false,
+  "outboundDeliveryEnabled": false,
+  "sourceEnvelope": {
+    "events": [
+      {
+        "id": "SYN-RECEIPT",
+        "type": "document.received",
+        "versionId": "SYN-VERSION-1",
+        "requirementId": "SYN-REQUIREMENT",
+        "practiceId": "SYN-PRACTICE",
+        "occurredAt": "2026-10-20T12:00:00Z",
+        "recordedAt": "2026-10-28T12:00:00Z",
+        "credit": null
+      },
+      {
+        "id": "SYN-APPROVAL",
+        "type": "document.reviewed",
+        "decision": "approved",
+        "versionId": "SYN-VERSION-1",
+        "requirementId": "SYN-REQUIREMENT",
+        "practiceId": "SYN-PRACTICE",
+        "occurredAt": "2026-10-21T12:00:00Z",
+        "recordedAt": "2026-10-28T12:01:00Z",
+        "credit": "review"
+      },
+      {
+        "id": "SYN-LEGACY-UNKNOWN",
+        "type": "document.reviewed",
+        "versionId": "SYN-LEGACY-VERSION",
+        "requirementId": "SYN-REQUIREMENT",
+        "practiceId": "SYN-PRACTICE",
+        "occurredAt": null,
+        "recordedAt": "2026-10-28T12:02:00Z",
+        "credit": "review"
+      }
+    ],
+    "unknownLegacyFields": {
+      "submissionAt": null,
+      "reviewDecision": null,
+      "actor": null
+    }
+  }
+}

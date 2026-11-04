@@ -1,0 +1,222 @@
+{
+  "title": "Synthetic local journeys workspace contract v1",
+  "type": "object",
+  "additionalProperties": false,
+  "required": [
+    "contractVersion",
+    "environment",
+    "authorizedPracticeChoices",
+    "navigation",
+    "screen",
+    "data",
+    "actions"
+  ],
+  "properties": {
+    "contractVersion": {
+      "const": 1
+    },
+    "environment": {
+      "type": "object",
+      "additionalProperties": false,
+      "required": [
+        "mode",
+        "local",
+        "simulatedDelivery",
+        "productionConnections",
+        "realAuthentication",
+        "taskDistribution",
+        "policyGates"
+      ],
+      "properties": {
+        "mode": {
+          "const": "synthetic-local-only"
+        },
+        "local": {
+          "const": true
+        },
+        "simulatedDelivery": {
+          "const": true
+        },
+        "productionConnections": {
+          "const": false
+        },
+        "realAuthentication": {
+          "const": false
+        },
+        "taskDistribution": {
+          "const": false
+        },
+        "policyGates": {
+          "type": "array",
+          "minItems": 5,
+          "maxItems": 5,
+          "uniqueItems": true,
+          "items": {
+            "enum": [
+              "N02",
+              "O03",
+              "Q06",
+              "R06",
+              "T07"
+            ]
+          }
+        }
+      }
+    },
+    "authorizedPracticeChoices": {
+      "type": "array",
+      "items": {
+        "type": "object",
+        "additionalProperties": false,
+        "required": [
+          "id",
+          "name"
+        ],
+        "properties": {
+          "id": {
+            "type": "string",
+            "minLength": 1
+          },
+          "name": {
+            "type": "string",
+            "minLength": 1
+          }
+        }
+      }
+    },
+    "navigation": {
+      "type": "array",
+      "items": {
+        "type": "object",
+        "additionalProperties": false,
+        "required": [
+          "id",
+          "label"
+        ],
+        "properties": {
+          "id": {
+            "enum": [
+              "tasks",
+              "documents",
+              "applications",
+              "activity",
+              "support",
+              "outbox",
+              "configuration"
+            ]
+          },
+          "label": {
+            "type": "string",
+            "minLength": 1
+          }
+        }
+      }
+    },
+    "screen": {
+      "type": "object",
+      "additionalProperties": false,
+      "required": [
+        "id",
+        "title"
+      ],
+      "properties": {
+        "id": {
+          "enum": [
+            "tasks",
+            "documents",
+            "applications",
+            "activity",
+            "support",
+            "outbox",
+            "configuration"
+          ]
+        },
+        "title": {
+          "type": "string",
+          "minLength": 1
+        }
+      }
+    },
+    "data": {
+      "type": "object"
+    },
+    "actions": {
+      "type": "array",
+      "items": {
+        "type": "object",
+        "additionalProperties": false,
+        "required": [
+          "id",
+          "kind",
+          "label",
+          "targetId"
+        ],
+        "properties": {
+          "id": {
+            "type": "string",
+            "minLength": 1
+          },
+          "kind": {
+            "enum": [
+              "document.upload",
+              "document.external-upload",
+              "document.request",
+              "document.approve",
+              "document.return",
+              "application.submit",
+              "application.followup",
+              "support.open",
+              "support.reply",
+              "support.resolve",
+              "support.reopen",
+              "effect.fail",
+              "effect.retry",
+              "local.audit-retry"
+            ]
+          },
+          "label": {
+            "type": "string",
+            "minLength": 1
+          },
+          "targetId": {
+            "type": "string",
+            "minLength": 1
+          },
+          "requirementId": {
+            "type": "string",
+            "minLength": 1
+          },
+          "applicationId": {
+            "type": "string",
+            "minLength": 1
+          },
+          "threadId": {
+            "type": "string",
+            "minLength": 1
+          },
+          "jobId": {
+            "type": "string",
+            "minLength": 1
+          },
+          "taskId": {
+            "type": "string",
+            "minLength": 1
+          }
+        }
+      }
+    },
+    "recovery": {
+      "type": "object",
+      "additionalProperties": false,
+      "required": [
+        "auditBlocked"
+      ],
+      "properties": {
+        "auditBlocked": {
+          "type": "boolean"
+        }
+      }
+    }
+  },
+  "$comment": "Offline JSON Schema 2020-12 vocabulary; fixed local validation only; no metadata lookup."
+}

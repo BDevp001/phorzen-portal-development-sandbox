@@ -1,0 +1,113 @@
+{
+  "contractVersion": "local-v2-rehearsal-1",
+  "mode": "synthetic-rehearsal-only",
+  "realImportEnabled": false,
+  "remoteAccessEnabled": false,
+  "sourceAuthority": "read-only canonical decisions; selected local source field names",
+  "approvedDecisionIds": [
+    "D-070",
+    "D-071",
+    "D-099",
+    "D-100",
+    "D-109",
+    "D-110",
+    "D-116",
+    "D-135",
+    "D-138",
+    "D-139",
+    "D-140",
+    "D-144",
+    "D-145",
+    "D-146",
+    "D-147",
+    "D-148",
+    "D-149",
+    "D-150",
+    "D-151"
+  ],
+  "additionalApproval": {
+    "label": "D-148 / Q08 verified in canonical STATUS",
+    "occurredAtDistinctFromRecordedAt": true,
+    "storedInstants": "UTC with source provenance",
+    "staffCreditZone": "Asia/Karachi",
+    "clientDisplayZone": "practice IANA time zone",
+    "addressInference": "unambiguous existing address only; no blind state mapping"
+  },
+  "selectableLifecycleValues": [
+    "Pending",
+    "Application Submitted",
+    "In Review",
+    "Committee Review",
+    "Dependent On",
+    "Panel Closed",
+    "Approved",
+    "Active",
+    "Active in Network",
+    "Effective",
+    "Rejected",
+    "Denied"
+  ],
+  "historicalReaderValues": [
+    "Cancelled",
+    "Terminated"
+  ],
+  "unknownLifecycleValuePolicy": "preserve exact source value; report for future mapping review",
+  "identityFields": [
+    "profiles.id",
+    "providers.id",
+    "client_insurances.id",
+    "documents.id"
+  ],
+  "scopeFields": [
+    "client_id",
+    "provider_id",
+    "insurance_id",
+    "plan_id",
+    "state_id"
+  ],
+  "immutableLegacyFields": [
+    "status",
+    "network_participation",
+    "submitted_at",
+    "submission_tracking_id",
+    "submitted_over_phone",
+    "submission_proof_document_id",
+    "submission_proof_uploaded_at",
+    "dependency_target",
+    "dependency_reason"
+  ],
+  "forbiddenImportEffects": [
+    "create_submission",
+    "create_followup_credit",
+    "rewrite_status",
+    "backdate_event",
+    "reassign_actor",
+    "reschedule_deadline",
+    "infer_review",
+    "recalculate_historical_total",
+    "merge_by_name",
+    "delete_duplicate_hypothesis",
+    "send_notification"
+  ],
+  "futureReadOnlyReportFields": [
+    "sourceRevision",
+    "rowCounts",
+    "preservedFieldHashes",
+    "unresolvedForeignKeys",
+    "unsupportedValues",
+    "unknownMetadata",
+    "duplicateHypothesesRequiringEvidence"
+  ],
+  "historicalDuplicateIdentity": [
+    "same_real_payer_event",
+    "same_application_scope",
+    "same_occurred_date",
+    "matching_evidence"
+  ],
+  "defaultFlags": {
+    "futureTaskDistribution": false,
+    "realImport": false,
+    "outboundDelivery": false,
+    "expiryAutomation": false
+  }
+}

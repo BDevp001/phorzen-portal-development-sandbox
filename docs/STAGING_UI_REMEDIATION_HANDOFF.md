@@ -1,0 +1,30 @@
+# SUI1–SUI4 remediation candidate
+
+Separate independent Git directory `phorzen-v2-staging-ui-remediation`, branch `staging-ui-remediation-20261028`, descends from frozen 0e7f4303b60806c68922933b0ae4c5316644eb73. The reviewed producer directory remains at that commit, clean. This is a producer-ready handoff for independent re-review, not acceptance or deployment readiness.
+
+## Changes
+
+**SUI1 — Initial intent response uncertainty.** The actor/practice/requirement/key and immutable file metadata are persisted before the first intent request. No file bytes, passwords, access tokens or signed capability URLs enter recovery storage. Session-storage failure prevents that first mutation. A malformed response cannot attach an ID or replace metadata. Explicit retry reconciles the same key, validates the returned intent ID/state, and requires explicit selection of the same file if its bytes are still missing. Same-file resume checks filename, size and digest, retains the original receipt time, and reuses the same key through reload. Server/current identity checks are unchanged. No automatic business retry or domain receipt is inferred from an intent.
+
+**SUI2 — Primary requested work.** The hero selects only authorized outstanding requested/needs-update requirements without an approved version or pending/approved current version. Approved replacements stay optional in Documents, explicitly labeled. Actual browser checks prove initial Current W-9 receipt and later approval both leave Jordan’s still-requested W-9 as the next step, rather than requesting the approved license or Current W-9 again. Pending-only/all-approved state produces no new upload request.
+
+**SUI3 — Milestone drilldowns.** Counts and lists share the same canonical lifecycle predicates. Sent requires an actual submission; Confirmed requires verified-future/active effective state; In network requires active state. Status labels alone grant none. `?milestone=sent|confirmed|effective` is preserved in list/detail URLs, reload, detail return links, Back and Forward. Unknown/duplicate filter parameters fail closed. Zero matches show an honest empty list.
+
+**SUI4 — Session route normalization.** A retained configuration route is replaced with the authorized home landing for client/staff/supervisor identities before requesting a workspace. Client task routes normalize similarly. Server permissions are unchanged; staff configuration remains 403. Actor-scoped uncertain operations remain in their original browser-session namespace across sign-out/sign-in. Actual admin → incoming Noah browser test preserves the admin’s real uncertain support operation, opens Noah’s authorized work without a second login, verifies admin configuration 403, and restores/confirms the exact original operation when admin signs back in.
+
+## Verification
+
+- **565/565 unique supplied tests** (includes **128 staging subset**, not additional), typecheck/build/source scan/syntax and six retained 8-case migration rehearsals. `evidence/staging-adapters/verification.json`, nested `evidence/navigation/verification.json`.
+- **18/18 browser workflow groups**, including all prior groups and explicit lost/malformed initial intent response + reload/same-file resume, zero/achieved milestone scopes through detail/history, and retained-route role switch/uncertain-operation ownership. `evidence/staging-ui/browser.json`.
+- The original independent `reviewer-intent-key.test.mjs` is copied byte-for-byte, unchanged, into this candidate root and included in the full suite. Its actual service-backed reproduction now reports two attempts, identical keys, one durable intent, retained metadata, two persistence calls, zero received document events. `evidence/staging-ui-remediation/intent-response-loss-reproduction.json`.
+- Nine additional regression cases cover malformed replies, browser storage failure before mutation, changed-file/context rejection, intent ID/terminal/capability validation, provider failure after intent save, domain-driven hero selection, milestone predicate/filter boundaries and strict server role permissions. The targeted run totals ten including the unchanged reviewer case. `evidence/staging-ui-remediation/targeted-tests.txt`.
+- **100/100 preservation checks**: original/accepted source hashes/status/HEAD, all39 R15 hashes, 18 copied assets, unchanged accepted domain/server/staging transport/API, no remote, frozen reviewed producer clean at 0e7f430. `evidence/staging-ui/preservation.json`.
+- Browser and full socket tests used the normal explicit escalation path with OS denial of nonlocal network and disposable loopback listeners. No port4198 use, external browser profile/session, credentials, cloud connection or source/provider configuration change.
+
+Browser intent response loss is induced by letting the actual local API commit the intent through an intercepted request, then aborting only its reply. The subsequent explicit same-key requests and domain receipt are real service operations against the synthetic protocol/object fixtures. The independent source-function VM fault reproduction is also retained unchanged. Neither fixture establishes real PostgreSQL/TLS/pool behavior or hosted Supabase/Vercel acceptance.
+
+## Re-review and hosted gates
+
+Re-run `node scripts/verify-staging.mjs --full-regression` and `node scripts/staging-ui-browser.mjs` through normal local-listener approval. All test identities and object bytes remain synthetic. Each runner closes its own listeners/browser contexts. Never edit the frozen candidate to run review; use a disposable copy.
+
+No cloud credential change, libpq install, schema/Auth/Storage change, bootstrap, reset, push or deployment occurred. Current default API remains explicitly 503/unconfigured, productionReady=false. Actual runtime credential, pinned driver/provider composition, authoritative hosted session liveness, private Storage configuration and hosted end-to-end verification remain pending exactly as before. Real documents/binary finalization and outbound delivery remain disabled.

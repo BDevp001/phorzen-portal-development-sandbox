@@ -1,0 +1,19 @@
+{
+  "version": "local-analytics-semantics-1",
+  "realImportEnabled": false,
+  "historicalRewriteEnabled": false,
+  "newEventKinds": {
+    "initialSubmission": "payer.submitted",
+    "fullResubmission": "explicit actual full-resend event; not implemented in this base",
+    "supplementalResponse": "payer.supplemental-sent",
+    "statusObservation": "payer.status-recorded",
+    "finalConfirmation": "payer.outcome-recorded",
+    "effectiveActivation": "payer.activated"
+  },
+  "initialSubmissionEvidence": ["actual first-send transition", "actual sending time and channel", "scoped source reference or reviewed evidence", "explicit stable occurrence/idempotency identity"],
+  "neverInferInitialSubmissionFrom": ["activity_type=submission", "verified=true", "Approved", "Active in Network", "Dependent On", "In Review", "generic application count"],
+  "historicalAmbiguity": "retain source row as stored; report unknown; no synthesized submission event or credit",
+  "repeatPolicy": "same application is not proof of the same real event; only explicit verified event identity can establish a duplicate; preserve source rows and correction provenance",
+  "missingStartedAt": "human touch duration unknown; neither zero nor elapsed case age",
+  "occurrenceAndRecording": "preserve source/UTC instants separately; no invented occurred-at or staff shift from record insertion time"
+}

@@ -1,0 +1,9 @@
+# DBD1 primitive diagnostic correction
+
+Independent review found unsupported boxed strings, arrays and coercible objects could become native diagnostic categories through regex/property-key conversion. The correction reads code once. Only primitive string codes can reach native mapping/TLS-family checks. Only an absent/undefined code can use an exact primitive string pinned-driver message. Null, false, numeric, empty string or object code does not activate message fallback. No object-to-string conversion occurs. Message is read once only when needed; irrelevant message getters are not accessed and throwing getters remain redacted/unready.
+
+All six unchanged DB reviewer assertions now pass, including the original four failures. The copied original script is byte-identical, SHA256 c24976335bc74cd9807862d80c4fbbe6e2179cdaac19fdc89fe31ffeccf76fa8. Seven unchanged CI1/config controls pass separately. 783 supplied non-browser tests, typecheck/build/safety and six migration rehearsals pass. New grouped boundaries cover unsupported types, zero coercion, getter counts/privacy and throwing getters.
+
+Byte comparisons confirm every mapping constant, connection option, target/role/TLS, actual connect/query/probe/cleanup code and the health allowlist/serializer remain unchanged from23a1f98; only diagnostic selection changes. No credentials, actual database connection, retries, permissions, settings, browser or cloud actions. Failed results remain connected=false, foundationVerified=false, ready=false, productionReady=false. No hosted failure cause is inferred.
+
+Review this frozen successor and the replacement63-file artifact, then deploy only to the already verified protected sandbox. Inspect only databaseValidation.code at the existing health route to obtain the actual runtime cause category. Keep real login tests deferred and protection/credentials untouched. Producer reruns are not independent acceptance; focused independent re-review remains pending.

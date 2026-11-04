@@ -1,0 +1,21 @@
+# Database-only verified public CA repair
+
+This isolated candidate starts at deployed be13f3cf8a02092f46bafcc460671d4e4da84c81. It contains no staff/internal-workspace or extra TLS diagnostic refinements. Browser worker evidence at /Volumes/DevSSD/dev/Codex/2026-10-29/task-5/portal-dbd1-deployment-20261030.json reports the actual pooler handshake fails SELF_SIGNED_CERT_IN_CHAIN with default Node roots and succeeds with authorized TLS1.3 and matching hostname when using the official public CA downloaded from the verified Testing project's SSL settings. This code task did not repeat the external handshake or use the browser.
+
+## Minimal trust scope
+
+New staging-hosted/database-ca.mjs contains only that exact public Supabase Root 2021 CA PEM. Existing pg-provider.mjs imports it and adds ca:databaseCa to the existing ssl object. Removing those two additions recovers the exact be13f3c provider bytes; a regression asserts this. rejectUnauthorized=true and the exact aws-0-us-west-1.pooler.supabase.com hostname remain enforced. Encryption and authorized-stream checks, URI target/role validation, transaction/session/permission/readiness behavior and all health output remain unchanged. No global root store, NODE_EXTRA_CA_CERTS, TLS environment override or arbitrary caller/URI certificate path is introduced. Only the two database pool instances receive this CA.
+
+CA source file: /Volumes/DevSSD/dev/Codex/2026-10-29/task-5/supabase-prod-ca-2021.crt. Exact PEM/file SHA256: 700723581420dd1ac98fd7e9ac529f0ef210eadcaf87fc868a3ad7d114c2f3b7. Exact DER SHA256 fingerprint: 807025AD50D4ED219D2C9C7D299C004F824EB00CF7F65AFEF607D07B72E6CAFA. Both match the browser worker's evidence. Subject and issuer are Supabase Root 2021 CA; self-signature and CA constraint verify locally; valid 2021-04-28 through 2031-04-26. This is a public certificate, contains no private key and is covered by normal artifact integrity hashes. No CA rotation or trust source beyond this fixed certificate is accepted.
+
+## Verification
+
+800/800 full supplied tests pass, zero skips/failures, all 33 verifier steps including typecheck/build/source safety/syntax and six migration rehearsals. Five new regressions plus retained pg tests pass together (27): public hash/fingerprint/CA validity, exact connection-only trust scope and URI rejection, byte-preserved provider behavior apart from the CA, wrong-CA cryptographic chain rejection and Node hostname rejection, and unauthorized/unencrypted stream fail-closed/no-SQL behavior.
+
+Wrong-CA tests use ephemeral generated local fixture keys/certificates outside source, OpenSSL chain verification and Node's checkServerIdentity with the same pinned hostname. They contact no server. macOS bundled LibreSSL lacks the attempted verify_hostname command option; the fixture uses Node's actual hostname-verification routine instead. That initial harness mismatch was not a product failure or reason to relax verification. Full synthetic socket tests use an external TMPDIR and the retained process guard permitting numeric loopback while excluding billing4198; supported require_escalated execution was approved. No actual credential/database connection was attempted.
+
+75 other existing runtime files plus health are unchanged; exact preservation counts are recorded in evidence/database-ca/preservation.json. The deployed source remains frozen and clean. Existing package traversal includes the public CA module automatically and retains secret/byte/config integrity guards. Source and credential-free artifact identities/checker results are recorded in the external database CA release checkpoint after source freeze.
+
+## Next gate
+
+This changes trust for the database connection, so actual sandbox deployment/configuration must wait for the parent's forwarded specific trust-change approval and independent code/artifact review. This local task does not grant that approval or deploy anything. After approval, the existing deployment worker can deploy one reconciled artifact to the same separate sandbox and verify actual DB/TLS/sentinel/grants/snapshot and Auth/Storage readiness. A successful TLS handshake alone does not establish database authentication or a synthetic snapshot. Missing Auth users, UUID bindings/bootstrap and real login tests remain separate gates; no automatic initialization or privilege expansion occurs.

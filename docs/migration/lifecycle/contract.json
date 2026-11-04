@@ -1,0 +1,16 @@
+{
+  "version": "local-lifecycle-contract-1",
+  "mode": "synthetic-rehearsal-only",
+  "realImportEnabled": false,
+  "outboundEffectsEnabled": false,
+  "optionalStateBoundary": "State.payer",
+  "legacyInitializationEffects": [],
+  "approvedDecisionIds": ["D-068", "D-074", "D-075", "D-076", "D-077", "D-078", "D-081", "D-082", "D-088", "D-089", "D-090", "D-091", "D-092", "D-093", "D-094", "D-097", "D-100", "D-101", "D-106", "D-118", "D-135", "D-145", "D-148", "D-149"],
+  "preservedLegacyFields": ["id", "client_id", "provider_id", "insurance_id", "plan_id", "state_id", "status", "network_participation", "submitted_at", "submission_tracking_id", "submitted_over_phone", "submission_proof_document_id", "submission_proof_uploaded_at", "dependency_target", "dependency_reason"],
+  "distinctEventKinds": ["initial-submission", "supplemental-response", "full-resubmission", "followup", "payer-outcome", "contract-return", "evidence-added", "activation", "outcome-reversal"],
+  "samePayerOutcomeIdentityRequires": ["same_real_payer_event", "same_authoritative_application_scope", "same_actual_date", "same_evidence_identity"],
+  "writtenMatchRequires": ["normally_reviewed_exact_evidence", "same_application_scope", "same_accepted_outcome", "same_effective_scope_and_date", "no_contradiction"],
+  "activationRequires": ["prospective_verified_final_basis", "exact_scope", "effective_date_reached", "conditions_satisfied", "no_contradictory_hold"],
+  "forbiddenInferences": ["Approved_implies_in_network", "upload_implies_review", "readiness_implies_external_send", "supplement_implies_full_resend", "missing_event_implies_first_ever", "later_letter_implies_old_submission_date", "same_day_implies_same_payer_event", "status_change_implies_contact_credit", "new_state_container_implies_historical_events"],
+  "defaultFlags": {"realImport": false, "delivery": false, "taskDistribution": false, "automaticExpiry": false}
+}

@@ -1,0 +1,21 @@
+{
+  "name": "phorzen-onboarding-portal-v2-local",
+  "version": "0.1.0",
+  "private": true,
+  "type": "module",
+  "engines": {
+    "node": ">=22"
+  },
+  "scripts": {
+    "typecheck": "node tools/typescript/bin/tsc --noEmit",
+    "build": "node tools/typescript/bin/tsc && node scripts/check-safety.mjs",
+    "test": "node --test tests/*.test.mjs",
+    "dev": "node server/start.mjs",
+    "start": "node server/start.mjs",
+    "verify": "node scripts/verify.mjs",
+    "dev:internal:synthetic": "node testing-local/start-internal.mjs --synthetic-only"
+  },
+  "dependencies": {
+    "pg": "8.23.1"
+  }
+}

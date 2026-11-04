@@ -1,0 +1,24 @@
+{
+  "at": "2026-10-28T17:01:53.286632+00:00",
+  "source": "/Volumes/DevSSD/projects/Documents/Local Migrated/phorzen-onboarding/docs/portal-upgrade/DECISIONS.md",
+  "sha256": "af8e3ca603bbee10023b34309aa2c485470562777fd6279413a7e3d66ebbd471",
+  "decisionIds": [
+    "D-070",
+    "D-095",
+    "D-099",
+    "D-126",
+    "D-127",
+    "D-134",
+    "D-135",
+    "D-136",
+    "D-137",
+    "D-138",
+    "D-139",
+    "D-147",
+    "D-148",
+    "D-150",
+    "D-151"
+  ],
+  "canonicalSavedIds": 157,
+  "relayedRequirement": "distinct saved document receipt and staff approval per version; stable IDs; no duplicate event/credit; local only"
+}

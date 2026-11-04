@@ -1,0 +1,60 @@
+{
+  "source": "/Volumes/DevSSD/projects/Documents/Local Migrated/phorzen-onboarding/docs/portal-upgrade/DECISIONS.md",
+  "sha256": "af8e3ca603bbee10023b34309aa2c485470562777fd6279413a7e3d66ebbd471",
+  "selectedIds": [
+    "D-070",
+    "D-079",
+    "D-094",
+    "D-097",
+    "D-098",
+    "D-099",
+    "D-100",
+    "D-101",
+    "D-105",
+    "D-106",
+    "D-109",
+    "D-110",
+    "D-116",
+    "D-118",
+    "D-120",
+    "D-121",
+    "D-122",
+    "D-123",
+    "D-125",
+    "D-136",
+    "D-137",
+    "D-138",
+    "D-139",
+    "D-140",
+    "D-141",
+    "D-142",
+    "D-144",
+    "D-145",
+    "D-146",
+    "D-147",
+    "D-148",
+    "D-149",
+    "D-150",
+    "D-151",
+    "D-152",
+    "D-153",
+    "D-154",
+    "D-155",
+    "D-156",
+    "D-157"
+  ],
+  "sourceReused": [
+    {
+      "path": "src/lib/insuranceStatusOptions.ts",
+      "sha256": "4f8a4e710c4d9038ebb0a5e32db9d1b33fcdff9c0522b3e711630e69a2b94f85",
+      "reason": "Retain existing exact lifecycle vocabulary; no database adapter copied."
+    }
+  ],
+  "compiler": {
+    "name": "typescript",
+    "version": "5.9.3",
+    "origin": "existing local installed dependency; copied without download"
+  },
+  "authorization": "Explicit user local-only V2 authorization relayed in parent delegation; no production or push authorization.",
+  "latestSavedId": "D-157"
+}

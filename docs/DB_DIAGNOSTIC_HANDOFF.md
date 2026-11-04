@@ -1,0 +1,13 @@
+# Hosted database diagnosis
+
+Actual deployment dpl_GCBJ5Gue9FbvctTHNEi8jMkCEK6q loads the native composition. Reported health connected=false, foundationVerified=false, DATABASE_PROBE_UNAVAILABLE means the provider failed before a verified connection. Missing settings or a malformed/wrong-target URI would stop composition instead. The server reads PORTAL_DATABASE_URL and constructs the pinned pg provider with the exact Testing pooler/restricted-role contract. No static wiring mismatch found; no password failure is established.
+
+The original mapper collapses native DNS/network errors, some TLS errors, server internal/connection/capacity codes and pinned pg uncoded timeouts into one generic code. This diagnostic successor preserves only fixed safe categories for these cases. It recognizes the exact known pooler identity message only with SQLSTATE XX000; all other messages stay private. Pinned pg exact uncoded timeout/socket/TLS constants also map to fixed enums. Unknown/arbitrary codes/messages still yield DATABASE_PROBE_UNAVAILABLE. No raw driver message/code, URI, password, settings or exception trace is returned or logged.
+
+Health admits only this explicit fixed taxonomy. Readiness remains false and no successful connection or login is fabricated. All connection options, strict TLS/hostname/channel binding, exact target/role/port, deadlines, SQL/transaction checks, connection disposal and retries are unchanged. No credentials were read, reset or requested; no new setting/access or actual connection happened here. Protection remains owned by the browser worker and pending owner approval.
+
+Auth readiness also checks the authoritative DB session function after JWKS. Thus the same DB connectivity failure can explain both unconfigured providers. Deferring real login testing does not itself force Auth provider readiness false; users/login checks remain deferred regardless of readiness.
+
+780 supplied non-browser tests, typecheck/build/safety and six migration rehearsals pass. New grouped cases test17 native fixed codes, exact pooler identification vs misleading messages, inherited-looking codes, pinned pg uncoded constants, and complete composed health without secrets or SQL/retries. A documentation-only inherited literal-link safety failure was corrected, and the full verification rerun passes.
+
+This is a tested diagnostic candidate, not a network/database repair or independent acceptance. Review and upload its63-file artifact to the same protected sandbox, then read only databaseValidation.code from the existing health route. That fixed category is needed to identify the next actual repair. Do not change password, TLS policy, role privileges or host based on the current generic error. No live or production data involvement.

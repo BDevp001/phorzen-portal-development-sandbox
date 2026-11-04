@@ -1,0 +1,10 @@
+{
+  "version": 1,
+  "mode": "synthetic-only-staging",
+  "auth": {"function": "portal_private.session_is_active(uuid,uuid)", "result": "boolean", "role": "portal_staging_runtime", "directAuthTableGrants": false, "lookupIsolation": "read-committed", "separatePoolMaximum": 1, "metadataGrantsFromJwt": false},
+  "storage": {"bucket": "portal-staging-private", "public": false, "maxBytes": 20000, "contentType": "text/plain", "overwrite": false, "nativeSignedUploadUrlExposed": false},
+  "upload": {"mode": "application-mediated", "expirySeconds": 120, "capabilityTransport": "X-Portal-Upload-Capability", "capabilityStored": "SHA256-only-in-existing-private-intent", "requiresSignedSession": true, "scope": ["subject", "actor", "session", "practice", "requirement", "intent", "immutable-byte-digest"], "rotationRevokesPriorTicket": true, "receiptRequiresDomainFinalization": true},
+  "persistence": {"table": "portal_private.runtime_snapshots", "envelopeVersion": 1, "additiveIntentField": "uploadTicket", "existingIntentsWithoutTicket": "reissue-under-current-identity-before-upload", "automaticSeedOrSchemaChange": false},
+  "outboundNotifications": false,
+  "hostedProvisioningApplied": false
+}

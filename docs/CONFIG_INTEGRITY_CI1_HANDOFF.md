@@ -1,0 +1,9 @@
+# CI1 remediation handoff
+
+Frozen ae8599e local verifier used mutable manifest.ui.included and databaseDriver flags as expected-config selectors. The reviewer demonstrated false local acceptance of a new root rewrite and removal of the locked install command. The hosted checker rejected both; no hosted bypass was demonstrated.
+
+The replacement first verifies all other packaged file bytes. It then derives the driver profile from the actual checked package.json and the UI profile from actual checked static files. It validates package.json against the fixed supported package profiles, constructs expected configuration using those observed profiles, and separately rejects manifest flags that conflict with them. Manifest reporting flags select no routing or install policy. The existing hosted checker generator, canonical JSON logic, byte integrity, secret checks and runtime modules are unchanged.
+
+Both exact reviewer CI1 reproductions and all five unchanged nearby reviewer controls now pass: seven of seven. Script SHA256 4002f5b9aa39861b9f5be7f022ea48fe0f99299386abc8b1bab24b3df0aa0be3; byte-identical original retained in evidence/ci1. Seven additional supplied regressions cover both semantic edits and conflicting reporting flags without any config change. 762 supplied non-browser tests, typecheck/build/safety and six migration rehearsals pass. This is producer verification pending independent re-review. No new hosted or actual Auth verification claimed.
+
+Re-run reviewer file unchanged in an own disposable runner with source pointing to this frozen source and artifact copied from the new 63-file package. Keep its inherited network guard. Review source and manifest SHA before one upload to the same protected sandbox only. Real Auth tests remain deferred; no credentials/cloud/browser operations performed by this fix.
