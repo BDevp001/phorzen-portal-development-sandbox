@@ -80,7 +80,7 @@ BEGIN
   CREATE POLICY local_clinic1_status_read ON public.insurance_status_events FOR SELECT TO root
     USING (EXISTS (SELECT 1 FROM public.profiles c WHERE c.id=client_id AND c.role::text='client' AND lower(c.email) LIKE '%@synthetic.invalid'));
   CREATE POLICY local_clinic1_notifications_read ON public.notifications FOR SELECT TO root
-    USING (EXISTS (SELECT 1 FROM public.profiles c WHERE c.id=user_id AND c.role::text='client' AND lower(c.email) LIKE '%@synthetic.invalid'));
+    USING (EXISTS (SELECT 1 FROM public.profiles c WHERE c.id=notifications.user_id AND c.role::text='client' AND lower(c.email) LIKE '%@synthetic.invalid'));
   CREATE POLICY local_clinic1_email_logs_read ON public.email_log FOR SELECT TO root
     USING (status='demo_only' AND EXISTS (SELECT 1 FROM public.profiles c WHERE c.id=target_user_id AND c.role::text='client' AND lower(c.email) LIKE '%@synthetic.invalid'));
   CREATE POLICY local_clinic1_followups_read ON public.payer_followups FOR SELECT TO root
@@ -189,10 +189,10 @@ BEGIN
   VALUES
     ('b8000000-0000-4000-8000-000000000001', clinic_id, 'demo_progress', 'Provider request sent', 'Synthetic demo: enrollment request was sent.', '#/client/providers', false),
     ('b8000000-0000-4000-8000-000000000002', clinic_id, 'demo_progress', 'Payer confirmation received', 'Synthetic demo: payer confirmation is recorded.', '#/client/providers', false),
-    ('b8000000-0000-4000-8000-000000000003', clinic_id, 'demo_progress', 'In-network status', 'Synthetic demo: provider is marked in-network.', '#/client/providers', false)
+    ('b8000000-0000-4000-8000-000000000003', clinic_id, 'demo_progress', 'In-network status', 'Synthetic demo: provider is marked in-network.', '#/client/providers', true)
   ON CONFLICT (id) DO UPDATE SET
     user_id = EXCLUDED.user_id, type = EXCLUDED.type, title = EXCLUDED.title,
-    message = EXCLUDED.message, link = EXCLUDED.link;
+    message = EXCLUDED.message, link = EXCLUDED.link, read = EXCLUDED.read;
 
   -- The existing schema has no payments or payer_contacts table. Use its existing
   -- follow-up log to show synthetic payer representatives without inventing contacts.

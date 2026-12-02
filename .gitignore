@@ -22,3 +22,9 @@ playwright-report/
 test-results/
 independent-response.json
 intent-response-loss-reproduction.json
+
+local-documents/
+/output/
+/tmp/
+/database/reconstructed-package/
+/local-postgres-project/

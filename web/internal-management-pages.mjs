@@ -1,0 +1,330 @@
+import { escapeHtml as esc } from "./portal-model.mjs";
+
+const n = (value) => Number(value) || 0;
+const when = (value) => {
+  if (!value) return "Not recorded";
+  try {
+    return new Intl.DateTimeFormat("en-US", {
+      dateStyle: "medium",
+      timeStyle: "short",
+      timeZone: "Asia/Karachi",
+    }).format(new Date(value));
+  } catch {
+    return "Date unavailable";
+  }
+};
+const value = (row, key) => {
+  const item = row?.[key];
+  if (Array.isArray(item))
+    return item.length ? item.join(", ") : "None assigned";
+  if (
+    item instanceof Date ||
+    key.endsWith("_at") ||
+    key === "scheduled_for" ||
+    key === "expires_at"
+  )
+    return when(item);
+  if (item === true) return "Yes";
+  if (item === false) return "No";
+  return item === null || item === undefined || item === ""
+    ? "Not recorded"
+    : String(item);
+};
+function table(
+  title,
+  rows,
+  columns,
+  empty = "No records are available for this section yet.",
+) {
+  return `<section class="internal-management-panel"><h2>${esc(title)}</h2><div class="internal-table-scroll"><table class="internal-table"><caption class="sr-only">${esc(title)}</caption><thead><tr>${columns.map(([, label]) => `<th scope="col">${esc(label)}</th>`).join("")}</tr></thead><tbody>${rows.length ? rows.map((row) => `<tr>${columns.map(([key, label], index) => `<${index === 0 ? 'th scope="row"' : "td"} data-label="${esc(label)}">${esc(value(row, key))}</${index === 0 ? "th" : "td"}>`).join("")}</tr>`).join("") : `<tr><td class="internal-empty" colspan="${columns.length}">${esc(empty)}</td></tr>`}</tbody></table></div></section>`;
+}
+function cards(items) {
+  return `<section class="internal-management-metrics" aria-label="Database summary">${items.map(([title, count, help]) => `<article class="internal-management-card"><h2>${esc(title)}</h2><strong>${esc(String(count))}</strong><p>${esc(help)}</p></article>`).join("")}</section>`;
+}
+function shell(title, description, body, note = "This section is read-only.") {
+  return `<p class="internal-eyebrow">Management workspace</p><h1>${esc(title)}</h1><p class="internal-intro">${esc(description)}</p>${body}<p class="internal-muted">${esc(note)}</p>`;
+}
+
+export function managementPage(model, route) {
+  const sections = model.management?.sections ?? {};
+  switch (route.page) {
+    case "performance": {
+      const staff = sections.performance ?? [],
+        workload = model.management?.workload ?? [];
+      return shell(
+        "Performance",
+        "Workload and daily targets joined by staff member and task type.",
+        `${cards([
+          [
+            "Assigned staff",
+            workload.length,
+            "Staff with at least one assigned practice",
+          ],
+          [
+            "Open work",
+            workload.reduce((sum, row) => sum + n(row.remaining), 0),
+            "Current unfinished assigned work",
+          ],
+          [
+            "Completed work",
+            workload.reduce((sum, row) => sum + n(row.done), 0),
+            "Recorded completion count",
+          ],
+          [
+            "Configured targets",
+            staff.length,
+            "Staff and task capacity rows in the database",
+          ],
+        ])}${table(
+          "Daily work targets",
+          staff,
+          [
+            ["name", "Staff"],
+            ["task_type", "Task type"],
+            ["min_daily", "Minimum / day"],
+            ["target_daily", "Target / day"],
+            ["max_daily", "Maximum / day"],
+            ["open_today", "Open today"],
+            ["done_today", "Completed today"],
+          ],
+          "No capacity settings are configured yet. Counts are not used to invent capacity.",
+        )}`,
+        "Open and completed counts do not imply schedule utilization. Only saved capacity settings are shown as targets.",
+      );
+    }
+    case "lead-queue": {
+      const rows = sections.leads ?? [];
+      return shell(
+        "Lead Queue",
+        "Leads assigned to staff.",
+        `${cards([
+          ["Leads", rows.length, "Assigned lead records returned"],
+          [
+            "New",
+            rows.filter((row) => String(row.status).toLowerCase() === "new")
+              .length,
+            "Status from the lead record",
+          ],
+          [
+            "Converted",
+            rows.filter((row) => row.converted_at).length,
+            "Leads with a conversion timestamp",
+          ],
+        ])}${table("Assigned leads", rows, [
+          ["lead_name", "Lead"],
+          ["company_name", "Practice"],
+          ["governing_state", "State"],
+          ["assigned_staff", "Assigned staff"],
+          ["status", "Status"],
+          ["created_at", "Created"],
+        ])}`,
+        "Sensitive tax IDs, license numbers, contact details and raw imported data are not displayed.",
+      );
+    }
+    case "insurance-taxonomy": {
+      const catalog = sections.catalog ?? {};
+      return shell(
+        "Insurances / Taxonomy",
+        "Payer, plan, state, specialty and license relationships from the local reference tables.",
+        `${cards([
+          ["Payers", (catalog.payers ?? []).length, "insurance_payers"],
+          [
+            "Plans",
+            (catalog.plans ?? []).length,
+            "insurance_plans joined to payer and state",
+          ],
+          ["States", (catalog.states ?? []).length, "states"],
+          [
+            "Specialty / license links",
+            (catalog.mappings ?? []).filter((row) => row.license !== "Unmapped")
+              .length,
+            "specialty_license_mappings",
+          ],
+        ])}${table("Payers", catalog.payers ?? [], [
+          ["official_name", "Payer"],
+          ["type", "Type"],
+          ["plan_count", "Plans"],
+          ["enrollment_count", "Linked enrollments"],
+        ])}${table("Plans and state availability", catalog.plans ?? [], [
+          ["name", "Plan"],
+          ["payer", "Payer"],
+          ["state_name", "State"],
+          ["state_abbreviation", "Abbreviation"],
+          ["type", "Plan type"],
+        ])}${table("Specialty and license taxonomy", catalog.mappings ?? [], [
+          ["specialty", "Specialty"],
+          ["license", "License"],
+          ["abbreviation", "Abbreviation"],
+        ])}${table("States", catalog.states ?? [], [
+          ["name", "State"],
+          ["abbreviation", "Abbreviation"],
+        ])}`,
+      );
+    }
+    case "two-factor": {
+      const data = sections.twoFactor ?? {},
+        sessions = data.sessions ?? {},
+        rows = data.challenges ?? [],
+        clientOptions = (data.clients ?? [])
+          .map(
+            (row) => `<option value="${esc(row.id)}">${esc(row.name)}</option>`,
+          )
+          .join(""),
+        providerOptions = (data.providers ?? [])
+          .map(
+            (row) =>
+              `<option value="${esc(row.id)}" data-client-id="${esc(row.client_id)}">${esc(row.name)}</option>`,
+          )
+          .join(""),
+        portalOptions = (data.portals ?? [])
+          .map(
+            (row) => `<option value="${esc(row.id)}">${esc(row.name)}</option>`,
+          )
+          .join(""),
+        credentialRows = data.portalCredentials ?? [],
+        codeRows = data.clientCodeRequests ?? [];
+      const reviewTable = (title, entries, kind, columns) =>
+        `<section class="internal-management-panel"><h2>${esc(title)}</h2><div class="internal-table-scroll"><table class="internal-table"><thead><tr>${columns.map(([, label]) => `<th scope="col">${esc(label)}</th>`).join("")}<th scope="col">Review</th></tr></thead><tbody>${entries.length ? entries.map((row) => `<tr>${columns.map(([key, label], index) => `<${index === 0 ? 'th scope="row"' : "td"} data-label="${esc(label)}">${esc(value(row, key))}</${index === 0 ? "th" : "td"}>`).join("")}<td data-label="Review">${row.status === "Provided" && row.submitted_value ? `<button class="internal-button-small" type="button" data-action="portal-request-review" data-kind="${kind}" data-decision="approve" data-id="${esc(row.id)}">Approve</button> <button class="internal-button-small" type="button" data-action="portal-request-review" data-kind="${kind}" data-decision="request-correction" data-id="${esc(row.id)}">Request correction</button>` : "No review needed"}</td></tr>`).join("") : `<tr><td class="internal-empty" colspan="${columns.length + 1}">No client submissions are waiting for review.</td></tr>`}</tbody></table></div></section>`;
+      return shell(
+        "2FA Requests",
+        "Request portal details or a verification code, then review the client’s reply.",
+        `${cards([
+          ["Challenges", rows.length, "Recent local staff 2FA challenge rows"],
+          ["Sessions", n(sessions.total), "Saved staff 2FA session rows"],
+          [
+            "Active sessions",
+            n(sessions.active),
+            "Unrevoked and unexpired session rows",
+          ],
+        ])}<section class="internal-management-panel"><h2>Request portal credentials</h2><form id="admin-portal-credential-request" class="internal-request-form"><label>Practice<select name="clientId" required><option value="">Select a practice</option>${clientOptions}</select></label><label>Provider (optional)<select name="providerId"><option value="">Practice-level request</option>${providerOptions}</select></label><label>Portal<select name="portalId" required><option value="">Select a portal</option>${portalOptions}</select></label><label>Information needed<input name="fieldName" maxlength="100" placeholder="User ID or password" required></label><label>Field type<select name="fieldType"><option value="text">User ID / other</option><option value="password">Password</option></select></label><button class="internal-primary" type="submit">Send request</button><p class="internal-request-feedback" role="status"></p></form><p class="internal-muted">Local demo only. The client must use a fictional value starting with SYNTHETIC-.</p></section><section class="internal-management-panel"><h2>Request a verification code</h2><form id="admin-code-request" class="internal-request-form"><label>Practice<select name="clientId" required><option value="">Select a practice</option>${clientOptions}</select></label><label>Provider (optional)<select name="providerId"><option value="">Practice-level request</option>${providerOptions}</select></label><label>Portal<select name="portalId" required><option value="">Select a portal</option>${portalOptions}</select></label><label>Message for client<input name="note" maxlength="500" placeholder="A code is needed to continue"></label><button class="internal-primary" type="submit">Send code request</button><p class="internal-request-feedback" role="status"></p></form><p class="internal-muted">This creates an in-portal request only; it does not send an external email or code.</p></section>${table(
+          "Recent challenge status",
+          rows,
+          [
+            ["staff_name", "Staff"],
+            ["status", "Status"],
+            ["created_at", "Created"],
+            ["expires_at", "Expires"],
+            ["consumed_at", "Consumed"],
+          ],
+        )}${reviewTable(
+          "Client portal credential submissions",
+          credentialRows,
+          "credential",
+          [
+            ["practice", "Practice"],
+            ["provider_name", "Provider"],
+            ["field_name", "Requested field"],
+            ["status", "Status"],
+            ["submitted_value", "Synthetic value"],
+          ],
+        )}${reviewTable("Client verification code requests", codeRows, "code", [
+          ["practice", "Practice"],
+          ["provider_name", "Provider"],
+          ["portal_name", "Portal"],
+          ["status", "Status"],
+          ["submitted_value", "Synthetic code"],
+          ["expires_at", "Code expiry"],
+        ])}`,
+        "Client submissions are fictional local test values only. This screen does not send codes to external portals.",
+      );
+    }
+    case "staff-management": {
+      const rows = sections.staff ?? [];
+      return shell(
+        "Staff Management",
+        "Staff profiles and their client-practice ownership, joined through client_staff_assignments.",
+        `${cards([
+          ["Staff profiles", rows.length, "Employee profiles"],
+          [
+            "Assigned practices",
+            rows.reduce((sum, row) => sum + n(row.practice_count), 0),
+            "Current staff-to-client assignment links",
+          ],
+          [
+            "Unassigned staff",
+            rows.filter((row) => n(row.practice_count) === 0).length,
+            "Profiles without a practice assignment",
+          ],
+        ])}${table("Staff ownership", rows, [
+          ["name", "Staff"],
+          ["practice_count", "Practice count"],
+          ["practices", "Assigned practices"],
+        ])}`,
+        "Use the role-specific practice responsibility or allocation screen to change an assignment.",
+      );
+    }
+    case "task-controls": {
+      const data = sections.taskControls ?? {};
+      return shell(
+        "Task Controls",
+        "Saved task policy and staff capacity settings. This screen is read-only.",
+        `${table("Task policies", data.policies ?? [], [
+          ["task_type", "Task type"],
+          ["source_entity", "Source"],
+          ["trigger_status", "Trigger status"],
+          ["priority", "Priority"],
+          ["initial_delay_days", "Initial delay (days)"],
+          ["repeat_interval_days", "Repeat interval (days)"],
+          ["sla_days", "SLA (days)"],
+          ["working_days", "Working days"],
+          ["active", "Active"],
+        ])}${table("Staff daily capacity", data.capacity ?? [], [
+          ["staff_name", "Staff"],
+          ["task_type", "Task type"],
+          ["min_daily", "Minimum"],
+          ["target_daily", "Target"],
+          ["max_daily", "Maximum"],
+        ])}`,
+        "Policy editing is not enabled in this local UI. No rules were changed.",
+      );
+    }
+    case "reminders-audit": {
+      const data = sections.reminders ?? {};
+      return shell(
+        "Reminders / Audit",
+        "Local reminder schedule history and audit metadata, with delivery details kept out of the UI.",
+        `${table("Reminder schedule records", data.rows ?? [], [
+          ["practice", "Practice"],
+          ["policy", "Policy"],
+          ["target_type", "Target type"],
+          ["scheduled_for", "Scheduled for"],
+          ["sequence_number", "Sequence"],
+          ["channel", "Channel"],
+          ["status", "Status"],
+        ])}${table("Recent audit history", sections.audit ?? [], [
+          ["actor", "Actor"],
+          ["action", "Action"],
+          ["entity_type", "Entity"],
+          ["created_at", "Recorded"],
+        ])}`,
+        "Reminder delivery is not available from this page.",
+      );
+    }
+    case "settings": {
+      const rows = sections.settings ?? [];
+      return shell(
+        "Settings",
+        "System setting keys and update times.",
+        `${cards([
+          ["Setting keys", rows.length, "Rows in system_settings"],
+          [
+            "Values displayed",
+            0,
+            "Values stay hidden to avoid exposing secrets or credentials",
+          ],
+        ])}${table("Configured setting keys", rows, [
+          ["key", "Setting key"],
+          ["updated_at", "Last updated"],
+        ])}`,
+        "This is a read-only local preview. Values and secrets are never rendered.",
+      );
+    }
+    default:
+      return shell(
+        "Coming soon",
+        `The ${route.page} page does not have a mapped database source in this local project yet.`,
+        '<section class="internal-management-panel"><h2>Section placeholder</h2><p>This route is ready for a future implementation. No sample data is presented as a real record.</p></section>',
+        "Placeholder only — no database fields are currently mapped here.",
+      );
+  }
+}

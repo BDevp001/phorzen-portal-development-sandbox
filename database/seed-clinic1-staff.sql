@@ -63,10 +63,10 @@ BEGIN
   DROP POLICY IF EXISTS local_maya_work_item_scope ON public.work_items;
   DROP POLICY IF EXISTS local_synthetic_work_item_scope ON public.work_items;
   CREATE POLICY local_synthetic_work_item_scope ON public.work_items FOR ALL TO root
-    USING (EXISTS (SELECT 1 FROM public.profiles c WHERE c.id=client_id AND c.role::text='client' AND lower(c.email) LIKE '%@synthetic.invalid')
-      AND EXISTS (SELECT 1 FROM public.profiles s WHERE s.id=assigned_staff_id AND s.role::text IN ('employee','supervisor') AND lower(s.email) LIKE '%@synthetic.invalid'))
-    WITH CHECK (EXISTS (SELECT 1 FROM public.profiles c WHERE c.id=client_id AND c.role::text='client' AND lower(c.email) LIKE '%@synthetic.invalid')
-      AND EXISTS (SELECT 1 FROM public.profiles s WHERE s.id=assigned_staff_id AND s.role::text IN ('employee','supervisor') AND lower(s.email) LIKE '%@synthetic.invalid'));
+    USING (EXISTS (SELECT 1 FROM public.profiles c WHERE c.id=work_items.client_id AND c.role::text='client' AND lower(c.email) LIKE '%@synthetic.invalid')
+      AND EXISTS (SELECT 1 FROM public.profiles s WHERE s.id=work_items.assigned_staff_id AND s.role::text IN ('employee','supervisor') AND lower(s.email) LIKE '%@synthetic.invalid'))
+    WITH CHECK (EXISTS (SELECT 1 FROM public.profiles c WHERE c.id=work_items.client_id AND c.role::text='client' AND lower(c.email) LIKE '%@synthetic.invalid')
+      AND EXISTS (SELECT 1 FROM public.profiles s WHERE s.id=work_items.assigned_staff_id AND s.role::text IN ('employee','supervisor') AND lower(s.email) LIKE '%@synthetic.invalid'));
   DROP POLICY IF EXISTS local_maya_activity_scope ON public.staff_activity_events;
   DROP POLICY IF EXISTS local_synthetic_activity_scope ON public.staff_activity_events;
   CREATE POLICY local_synthetic_activity_scope ON public.staff_activity_events FOR ALL TO root

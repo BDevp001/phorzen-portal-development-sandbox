@@ -34,10 +34,19 @@ BEGIN
   DROP POLICY IF EXISTS local_synthetic_profiles_read ON public.profiles;
   CREATE POLICY local_synthetic_profiles_read ON public.profiles FOR SELECT TO root
     USING (role::text IN ('client','employee','supervisor','admin') AND lower(email) LIKE '%@synthetic.invalid');
+  -- The local API still checks admin scope, unique synthetic email and linked
+  -- record safety before applying these narrow practice-profile writes.
   DROP POLICY IF EXISTS local_synthetic_practice_insert ON public.profiles;
   CREATE POLICY local_synthetic_practice_insert ON public.profiles FOR INSERT TO root
     WITH CHECK (role::text='client' AND lower(email) LIKE '%@synthetic.invalid'
-      AND user_id IS NULL AND setup_completed IS FALSE AND password_set IS FALSE);
+      AND user_id IS NULL AND password_set IS FALSE);
+  DROP POLICY IF EXISTS local_synthetic_practice_update ON public.profiles;
+  CREATE POLICY local_synthetic_practice_update ON public.profiles FOR UPDATE TO root
+    USING (role::text='client' AND lower(email) LIKE '%@synthetic.invalid')
+    WITH CHECK (role::text='client' AND lower(email) LIKE '%@synthetic.invalid');
+  DROP POLICY IF EXISTS local_synthetic_practice_delete ON public.profiles;
+  CREATE POLICY local_synthetic_practice_delete ON public.profiles FOR DELETE TO root
+    USING (role::text='client' AND lower(email) LIKE '%@synthetic.invalid');
 
   DROP POLICY IF EXISTS local_synthetic_support_reassignment ON public.support_tickets;
   CREATE POLICY local_synthetic_support_reassignment ON public.support_tickets FOR UPDATE TO root

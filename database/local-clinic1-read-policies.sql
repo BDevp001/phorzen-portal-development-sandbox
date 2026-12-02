@@ -33,7 +33,7 @@ BEGIN
   CREATE POLICY local_clinic1_status_read ON public.insurance_status_events FOR SELECT TO root
     USING (EXISTS (SELECT 1 FROM public.profiles c WHERE c.id=client_id AND c.role::text='client' AND lower(c.email) LIKE '%@synthetic.invalid'));
   CREATE POLICY local_clinic1_notifications_read ON public.notifications FOR SELECT TO root
-    USING (EXISTS (SELECT 1 FROM public.profiles c WHERE c.id=user_id AND c.role::text='client' AND lower(c.email) LIKE '%@synthetic.invalid'));
+    USING (EXISTS (SELECT 1 FROM public.profiles c WHERE c.id=notifications.user_id AND c.role::text='client' AND lower(c.email) LIKE '%@synthetic.invalid'));
   CREATE POLICY local_clinic1_email_logs_read ON public.email_log FOR SELECT TO root
     USING (status='demo_only' AND EXISTS (SELECT 1 FROM public.profiles c WHERE c.id=target_user_id AND c.role::text='client' AND lower(c.email) LIKE '%@synthetic.invalid'));
   CREATE POLICY local_clinic1_followups_read ON public.payer_followups FOR SELECT TO root
@@ -58,10 +58,14 @@ BEGIN
   DROP POLICY IF EXISTS local_clinic1_notifications_update ON public.notifications;
   DROP POLICY IF EXISTS local_clinic1_followups_delete ON public.payer_followups;
   DROP POLICY IF EXISTS local_clinic1_documents_update ON public.documents;
+  DROP POLICY IF EXISTS local_clinic1_documents_replace ON public.documents;
+  DROP POLICY IF EXISTS local_clinic1_documents_review_approve ON public.documents;
   DROP POLICY IF EXISTS local_clinic1_documents_delete ON public.documents;
   DROP POLICY IF EXISTS local_clinic1_documents_insert ON public.documents;
   DROP POLICY IF EXISTS local_clinic1_support_tickets_read ON public.support_tickets;
   DROP POLICY IF EXISTS local_clinic1_support_tickets_update ON public.support_tickets;
+  DROP POLICY IF EXISTS local_maya_work_item_scope ON public.work_items;
+  DROP POLICY IF EXISTS local_synthetic_work_item_scope ON public.work_items;
 
   CREATE POLICY local_clinic1_documents_insert ON public.documents FOR INSERT TO root
     WITH CHECK (provider_id IS NOT NULL AND file_path LIKE 'local-documents/%'
@@ -78,6 +82,56 @@ BEGIN
       AND EXISTS (SELECT 1 FROM public.providers provider
         WHERE provider.id=documents.provider_id
           AND provider.client_id=documents.client_id));
+  -- A client may replace an attached required file; its new copy returns to review.
+  CREATE POLICY local_clinic1_documents_replace ON public.documents FOR UPDATE TO root
+    USING (is_required=true
+      AND status::text IN ('Approved','Verification Pending')
+      AND file_path='local-documents/'||id::text||'.txt'
+      AND EXISTS (SELECT 1 FROM public.profiles c
+        WHERE c.id=documents.client_id AND c.role::text='client'
+          AND lower(c.email) LIKE '%@synthetic.invalid'))
+    WITH CHECK (is_required=true
+      AND status::text='Verification Pending'
+      AND file_path='local-documents/'||id::text||'.txt'
+      AND EXISTS (SELECT 1 FROM public.profiles c
+        WHERE c.id=documents.client_id AND c.role::text='client'
+          AND lower(c.email) LIKE '%@synthetic.invalid')
+      AND EXISTS (SELECT 1 FROM public.providers provider
+        WHERE provider.id=documents.provider_id
+          AND provider.client_id=documents.client_id));
+  -- Staff approval may only advance a received synthetic file to Approved.
+  -- The API validates the signed-in actor and practice scope before this write.
+  CREATE POLICY local_clinic1_documents_review_approve ON public.documents FOR UPDATE TO root
+    USING (status::text='Verification Pending'
+      AND file_path='local-documents/'||id::text||'.txt'
+      AND EXISTS (SELECT 1 FROM public.profiles c
+        WHERE c.id=documents.client_id AND c.role::text='client'
+          AND lower(c.email) LIKE '%@synthetic.invalid'))
+    WITH CHECK (status::text='Approved'
+      AND file_path='local-documents/'||id::text||'.txt'
+      AND EXISTS (SELECT 1 FROM public.profiles c
+        WHERE c.id=documents.client_id AND c.role::text='client'
+          AND lower(c.email) LIKE '%@synthetic.invalid')
+      AND (provider_id IS NULL OR EXISTS (SELECT 1 FROM public.providers provider
+        WHERE provider.id=documents.provider_id
+          AND provider.client_id=documents.client_id)));
+  -- Keep work rows scoped to synthetic clinics and assigned staff. Qualify the
+  -- outer-table column to avoid resolving it to a similarly named profile column.
+  CREATE POLICY local_synthetic_work_item_scope ON public.work_items FOR ALL TO root
+    USING (EXISTS (SELECT 1 FROM public.profiles c
+      WHERE c.id=work_items.client_id AND c.role::text='client'
+        AND lower(c.email) LIKE '%@synthetic.invalid')
+      AND EXISTS (SELECT 1 FROM public.profiles s
+      WHERE s.id=work_items.assigned_staff_id
+        AND s.role::text IN ('employee','supervisor')
+        AND lower(s.email) LIKE '%@synthetic.invalid'))
+    WITH CHECK (EXISTS (SELECT 1 FROM public.profiles c
+      WHERE c.id=work_items.client_id AND c.role::text='client'
+        AND lower(c.email) LIKE '%@synthetic.invalid')
+      AND EXISTS (SELECT 1 FROM public.profiles s
+      WHERE s.id=work_items.assigned_staff_id
+        AND s.role::text IN ('employee','supervisor')
+        AND lower(s.email) LIKE '%@synthetic.invalid'));
 
   -- Root can read/update only synthetic client conversations; the API
   -- validates the session and appends comments with an idempotency key.
@@ -88,6 +142,33 @@ BEGIN
     WITH CHECK (EXISTS (SELECT 1 FROM public.profiles c WHERE c.id=support_tickets.client_id AND c.role::text='client' AND lower(c.email) LIKE '%@synthetic.invalid'));
 END
 $policies$;
+
+-- Remove the one synthetic diagnostic row created while tracing the approval
+-- failure. The fixed ID and name guard make this safe on repeat runs.
+DO $diagnostic_cleanup$
+BEGIN
+  IF current_database() <> 'phorzen_portal_local' THEN
+    RAISE EXCEPTION 'Local diagnostic cleanup is restricted to phorzen_portal_local.';
+  END IF;
+
+  IF EXISTS (
+    SELECT 1 FROM public.documents
+    WHERE id='9f9fd943-2624-4dfc-a5cb-306c8046f062'::uuid
+      AND client_id='a1000000-0000-4000-8000-000000000001'::uuid
+      AND document_name='Rollback approval check'
+  ) THEN
+    DELETE FROM public.staff_activity_events
+    WHERE source_type='document'
+      AND source_id='9f9fd943-2624-4dfc-a5cb-306c8046f062'::uuid
+      AND activity_type='document.reviewed';
+    DELETE FROM public.audit_logs
+    WHERE target_id='9f9fd943-2624-4dfc-a5cb-306c8046f062'::uuid
+      AND action='document.approved';
+    DELETE FROM public.documents
+    WHERE id='9f9fd943-2624-4dfc-a5cb-306c8046f062'::uuid;
+  END IF;
+END
+$diagnostic_cleanup$;
 
 -- One repeat-safe synthetic thread and Maya's starter reply for local chat.
 INSERT INTO public.support_tickets
@@ -108,5 +189,5 @@ ON CONFLICT (id) DO NOTHING;
 -- Return the policy rows just installed for a quick check.
 SELECT schemaname, tablename, policyname, roles, cmd
 FROM pg_policies
-WHERE schemaname='public' AND policyname LIKE 'local_clinic1_%'
+WHERE schemaname='public' AND (policyname LIKE 'local_clinic1_%' OR policyname='local_synthetic_work_item_scope')
 ORDER BY tablename;

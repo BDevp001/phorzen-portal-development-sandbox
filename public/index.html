@@ -1,27 +1,53 @@
 <!doctype html>
 <html lang="en">
-<head>
-  <meta charset="utf-8">
-  <meta name="viewport" content="width=device-width,initial-scale=1,viewport-fit=cover">
-  <meta name="color-scheme" content="light">
-  <meta name="theme-color" content="#1d3151">
-  <title>Phorzen · Local V2</title>
-  <link rel="stylesheet" href="/styles.css">
-  <script type="module" src="/app.js"></script>
-</head>
-<body>
-  <a class="skip-link" href="#main">Skip to content</a>
-  <div class="local-tools">
-    <span class="local-mark"><span class="local-dot" aria-hidden="true"></span>LOCAL V2 <span class="synthetic-label">/ synthetic workspace</span></span>
-    <label for="identity">Preview identity <select id="identity" aria-label="Synthetic local identity"><option>Loading identities…</option></select></label>
-  </div>
-  <div class="connection-note">Local fixtures only. No live messages, payer updates or payments.</div>
-  <div id="status" class="status-message" role="status" aria-live="polite"></div>
-  <main id="main" tabindex="-1"><div class="loading"><span class="loading-dot"></span><p>Opening your local workspace…</p></div></main>
-  <nav class="bottom-nav" aria-label="Main navigation" data-index="0">
-    <span class="nav-selection" aria-hidden="true"></span>
-  </nav>
-  <footer class="page-footer"><span>PHORZEN</span><p>Local development foundation · Synthetic identities · V2</p></footer>
-  <dialog id="action-dialog" aria-labelledby="dialog-title"></dialog>
-</body>
+  <head>
+    <meta charset="utf-8" />
+    <meta
+      name="viewport"
+      content="width=device-width,initial-scale=1,viewport-fit=cover"
+    />
+    <meta name="color-scheme" content="light" />
+    <meta name="theme-color" content="#1d3151" />
+    <title>Phorzen · Local V2</title>
+    <link rel="stylesheet" href="/styles.css" />
+    <script type="module" src="/app.js"></script>
+  </head>
+  <body>
+    <a class="skip-link" href="#main">Skip to content</a>
+    <div class="local-tools">
+      <span class="local-mark"
+        ><span class="local-dot" aria-hidden="true"></span>LOCAL V2
+        <span class="synthetic-label">/ synthetic workspace</span></span
+      >
+      <label for="identity"
+        >Preview identity
+        <select id="identity" aria-label="Synthetic local identity">
+          <option>Loading identities…</option>
+        </select></label
+      >
+    </div>
+    <div class="connection-note">
+      Local fixtures only. No live messages, payer updates or payments.
+    </div>
+    <div
+      id="status"
+      class="status-message"
+      role="status"
+      aria-live="polite"
+    ></div>
+    <main id="main" tabindex="-1">
+      <div class="loading">
+        <span class="loading-dot"></span>
+        <p>Opening your local workspace…</p>
+      </div>
+    </main>
+    <nav class="bottom-nav" aria-label="Main navigation" data-index="0">
+      <span class="nav-selection" aria-hidden="true"></span>
+    </nav>
+    <footer class="page-footer">
+      <span>PHORZEN</span>
+      <p>Local development foundation · Synthetic identities · V2</p>
+    </footer>
+    <dialog id="action-dialog" aria-labelledby="dialog-title"></dialog>
+  </body>
 </html>

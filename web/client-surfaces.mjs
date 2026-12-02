@@ -1,20 +1,252 @@
-import {escapeHtml as esc,documentRequestState,newestHistory} from './portal-model.mjs';
-import {documentContext,documentHistory} from './client-dialogs.mjs';
+import {
+  escapeHtml as esc,
+  documentRequestState,
+  newestHistory,
+} from "./portal-model.mjs";
+import { documentContext, documentHistory } from "./client-dialogs.mjs";
 
-export const documentStatus=(m,r)=>r.databaseStatus??({requested:'Requested for your file','needs-update':'Updated copy requested','pending-review':'Received · awaiting review',approved:'Reviewed copy on file'})[documentRequestState(m,r).phase]??'No current request';
-const sorted=newestHistory;
-export function updateContext(event,model){const c=event.displayContext??{};return [c.providers?.join(', '),c.payers?.join(', '),c.documentTitle].filter(Boolean).join(' · ')||model.practice.name;}
-export function progressSheet(m,{stats}){return {title:'Your file progress',html:`<p class="c6-sheet-context">${m.checks.approved} of ${m.checks.total} verified document checks</p>${stats(m,false)}<p>${m.milestones.sent} of ${m.milestones.total} enrollments have recorded submissions; ${m.milestones.confirmed} have verified final confirmation; ${m.milestones.effective} are currently in network.</p><p>The gauge counts reviewed document requirements in this practice. Receipt awaiting review earns no approval credit. Earlier valid evidence can remain on file while a new correction is requested.</p><p>Payer submission, confirmation and effective participation are separate recorded milestones.</p>`};}
-export function updateSheet(m,event,{date}){const c=event.displayContext??{};return {title:c.headline??event.summary,html:`<p class="c6-sheet-context">${esc(updateContext(event,m))} · ${esc(date(event.at))}</p><p>${esc(event.summary)}</p>${event.clientDetails?`<p>${esc(event.clientDetails)}</p>`:''}${c.actorName?`<p class="c6-footnote">Recorded by ${esc(c.actorName)}</p>`:''}${event.reference?`<div class="c6-reference"><span>Recorded reference <strong>${esc(event.reference)}</strong></span></div>`:''}<p class="c6-footnote">This is a saved update. Opening or returning to it does not add work or advance progress.</p>`};}
-function docButton(m,r,{button},primary=true){const p=documentRequestState(m,r),action=m.actions.find(a=>a.kind==='document.upload'&&a.requirementId===r.id);return p.needsClient&&action?button('Review document request →','action',action.id,primary?'c6-primary':'c6-text-link'):button('View receipt & history →','document-status',r.id,primary?'c6-primary':'c6-text-link');}
-function docPreview(m,r){const p=documentRequestState(m,r);return `<div class="c6-document-preview"><div class="c6-paper" aria-hidden="true"><strong>DOC</strong><span></span><span></span><i>Demo copy</i></div><div class="c6-preview-caption"><strong>${esc(r.title)}</strong><p>${esc(documentContext(m,r.id).scope)}</p><span>${esc(documentStatus(m,r))}</span></div></div>`;}
-export function requestsPage(m,ui){const states=m.requirements.map(r=>({r,p:documentRequestState(m,r)})),needs=states.filter(x=>x.p.needsClient),pending=states.filter(x=>x.p.pending),feature=needs[0]?.r??pending[0]?.r??m.requirements[0],others=needs.slice(1);return `<div class="c6-page-title"><p class="c6-overline">Your file</p><h1>Documents</h1><p>${needs.length?`${needs.length} document request${needs.length===1?' needs':'s need'} your attention.`:pending.length?'Your copy is with your team.':'Your current document history stays here.'}</p></div><div class="c6-checkbar r11-checkbar"><div><span>Document requirements reviewed</span><strong>${m.checks.approved} of ${m.checks.total}</strong></div><progress value="${m.checks.approved}" max="${Math.max(1,m.checks.total)}" aria-label="${m.checks.approved} of ${m.checks.total} document checks reviewed"></progress></div>${feature?`<section class="c6-document-feature">${docPreview(m,feature)}${docButton(m,feature,ui)}<p>${documentRequestState(m,feature).pending?'No need to upload the same copy again. Receipt alone does not count as approval.':'This request stays with its exact provider, payer and document. Other enrollments continue.'}</p></section>`:'<div class="c6-empty"><h2>No document requests yet.</h2><p>Your team’s requests will appear here when they are recorded.</p></div>'}${others.length?`<section class="portal-request-list"><h2>Also needs you</h2>${others.map(({r})=>`<article><h3>${esc(r.title)}</h3><p>${esc(documentContext(m,r.id).scope)}</p>${docButton(m,r,ui,false)}</article>`).join('')}</section>`:''}<section class="c6-reviewed"><h2>Already reviewed</h2>${states.filter(x=>x.r.approvedVersionId).map(({r,p})=>{const v=r.versions.find(v=>v.id===r.approvedVersionId);return `<article class="portal-reviewed-row">${ui.icon('check')}<div><strong>${esc(r.title)}</strong><small>Version ${esc(v?.number??'')} · ${esc(ui.date(v?.reviewedAt??v?.receivedAt))}</small>${p.needsClient?'<p>Earlier reviewed copy retained · An updated copy is still requested.</p>':p.pending?'<p>Earlier reviewed copy retained · New version awaiting review.</p>':''}${docButton(m,r,ui,false)}</div></article>`;}).join('')||'<p>No document version has been approved yet.</p>'}</section><section class="portal-request-list"><h2>All document history</h2>${m.requirements.map(r=>`<article><h3>${esc(r.title)}</h3><p>${esc(documentStatus(m,r))}</p>${ui.button('View receipt & history','document-status',r.id,'c6-text-link')}</article>`).join('')}</section>`;}
-export function documentStatusSheet(m,r,ui){const p=documentRequestState(m,r),current=p.current,optional=m.actions.find(a=>a.kind==='document.upload'&&a.requirementId===r.id);return {title:p.pending?'Document received':p.needsClient?'An update is still needed.':r.approvedVersionId?'Your copy is reviewed.':'Your document history.',html:`<p class="c6-sheet-context">${esc(documentContext(m,r.id).scope)}</p><p>${r.databaseDocument?`${esc(r.databaseNote??'Database document record')}${r.hasFile?' · A synthetic text file is attached.':' · No file is attached.'}`:p.pending?'Your copy is saved. Your team reviews this version next; no re-upload is needed.':p.needsClient?'Your team has an open request for an updated copy. An earlier approved version can remain valid without closing this request.':'Each saved receipt and review stays with its exact version.'}</p>${r.databaseDocument&&r.hasFile?ui.button('View saved synthetic file','local-document-download',r.id,'c6-text-link'):''}${p.needsClient?docButton(m,r,ui):''}${current?ui.button('View saved demo copy','download',current.id,'c6-text-link'):''}${p.optional&&optional?`<details class="c6-sheet-detail"><summary>Optional replacement</summary><p>Adding another copy does not change the review of the existing version.</p>${ui.button('Add another copy (optional)','action',optional.id,'c6-text-link')}</details>`:''}${documentHistory(r,ui.date)}`};}
-export function historyPage(m,ui,options={}){
- const records=sorted(m.history??[]),database=!!m.databaseRecords,filters=[['all','All updates'],['enrollment','Enrollments'],['document','Documents'],['notification','Notifications'],['email','Email logs'],['followup','Payer follow-ups']],filter=database?options.filter??'all':'all',matching=database&&filter!=='all'?records.filter(e=>e.displayContext?.category===filter):records,pageSize=8,pages=Math.ceil(matching.length/pageSize),page=Math.min(options.page??0,Math.max(0,pages-1)),visible=matching.slice(page*pageSize,(page+1)*pageSize);
- const pagination=database&&pages>1?`<nav class="portal-pagination activity-pagination" aria-label="Timeline pages"><button type="button" data-activity-page="previous" ${page===0?'disabled':''}>Previous</button><span>Showing ${page*pageSize+1}–${Math.min((page+1)*pageSize,matching.length)} of ${matching.length}</span><button type="button" data-activity-page="next" ${page>=pages-1?'disabled':''}>Next</button></nav>`:'';
- const filtersHtml=database?`<nav class="activity-filters" aria-label="Filter timeline updates">${filters.map(([id,label])=>`<button type="button" data-activity-filter="${id}" aria-pressed="${filter===id}">${label}</button>`).join('')}</nav>`:'';
- return `<div class="c6-page-title"><p class="c6-overline">Your journey</p><h1>Your timeline.</h1><p>${database?'Recent updates from your database, newest first. Each update is tied to its related provider or enrollment.':'Saved changes and completed steps. Each enrollment keeps its own outcome.'}</p></div>${filtersHtml}<section class="c6-history c6-activity">${visible.map(e=>`<article><time>${esc(ui.date(e.at))}${e.displayContext?.actorName?' · '+esc(e.displayContext.actorName):''}</time><h3>${esc(e.summary)}</h3><p>${esc(updateContext(e,m))}</p>${e.clientDetails?`<p>${esc(e.clientDetails)}</p>`:''}${e.reference?`<div class="c6-reference"><span>Recorded reference <strong>${esc(e.reference)}</strong></span></div>`:''}</article>`).join('')||`<div class="c6-empty"><h2>${filter==='all'?'No saved updates yet.':'No '+esc(filters.find(f=>f[0]===filter)?.[1].toLowerCase()??'matching updates')+' yet.'}</h2><p>${filter==='all'?'Recorded database updates will appear here.':'Choose another filter to see other recent updates.'}</p></div>`}</section>${database?`<p class="activity-count">${matching.length?`Showing ${Math.min(page*pageSize+1,matching.length)}–${Math.min((page+1)*pageSize,matching.length)} of ${matching.length} updates`:'0 updates'}</p>${pagination}`:`<section class="c6-history-links"><h2>Payer follow-up histories</h2>${m.applications.map(a=>ui.link(`${esc(a.payer)} · ${esc(a.provider)} →`,'application',a.id,'c6-history-link')).join('')}</section>`}`;
+export const documentStatus = (m, r) =>
+  r.databaseStatus ??
+  {
+    requested: "Requested for your file",
+    "needs-update": "Updated copy requested",
+    "pending-review": "Received · awaiting review",
+    approved: "Reviewed copy on file",
+  }[documentRequestState(m, r).phase] ??
+  "No current request";
+const sorted = newestHistory;
+export function updateContext(event, model) {
+  const c = event.displayContext ?? {};
+  return (
+    [c.providers?.join(", "), c.payers?.join(", "), c.documentTitle]
+      .filter(Boolean)
+      .join(" · ") || model.practice.name
+  );
 }
-export function updatesSheet(m,ui){const needs=m.requirements.filter(r=>documentRequestState(m,r).needsClient),docs=sorted(m.history).filter(e=>e.displayContext?.category==='document');return {title:needs.length?'Something needs you.':'You’re up to date.',html:`<p class="c6-sheet-context">Saved updates in ${esc(m.practice.name)}</p><h3>Needs your attention</h3>${needs.length?needs.map(r=>`<article class="c6-profile"><strong>${esc(r.title)}</strong><p>${esc(documentContext(m,r.id).scope)}</p>${docButton(m,r,ui,false)}</article>`).join(''):'<p>No client document action is required right now.</p>'}<h3>Document updates</h3>${docs.length?docs.map(e=>`<article class="t10-update-history c6-profile"><time>${esc(ui.date(e.at))}</time><strong>${esc(e.summary)}</strong><p>${esc(updateContext(e,m))}</p></article>`).join(''):'<p>No saved document update yet.</p>'}<p class="c6-footnote">Completed payer follow-ups stay in each enrollment’s history. No future staff schedule is shown. This demo sends no email or push notification.</p>${ui.link('View your timeline →','activity')}`};}
-export function supportPage(m,ui,draft={}){const owner=m.databaseRecords?'Maya':m.practice.ownerName?.split(' · ')[0]??'your team',open=m.actions.find(a=>a.kind==='support.open'),topics=['My document request','An enrollment update','My practice details','Something else'],subject=draft.subject??topics[0];const threadList=m.threads.map(t=>`<article><h3>${esc(t.subject)}</h3><small>${esc(({'waiting-on-team':'Your team’s turn','waiting-on-client':'Waiting for your reply',resolved:'Closed'})[t.status]??t.status)}</small>${t.messages.map(v=>`<p><strong>${esc(v.actorName)}</strong> · ${esc(ui.date(v.at))}</p><p>${esc(v.text)}</p>`).join('')}${m.databaseRecords&&!['resolved'].includes(t.status)?`<form id="local-support-form" class="portal-form portal-inline-support" data-ticket-id="${esc(t.id)}"><label for="local-support-comment">Your reply</label><textarea id="local-support-comment" name="comment" required maxlength="2000" rows="4" placeholder="Write a message…"></textarea><p id="local-support-error" role="alert"></p><p class="c6-footnote">Saved to the practice conversation. No email or external message is sent.</p><button class="c6-primary" type="submit">Save reply ${ui.icon('arrow')}</button></form>`:''}${m.actions.filter(a=>a.threadId===t.id).map(a=>ui.button(esc(a.label),'action',a.id,'c6-text-link')).join('')}</article>`).join('');return `<div class="c6-page-title"><p class="c6-overline">Support</p><h1>Talk to ${esc(owner)}.</h1><p>A question about your file? Start here.</p></div><div class="c6-specialist"><span class="c6-avatar c6-maya" aria-hidden="true">${m.databaseRecords?'M':m.practice.ownerName?esc(owner.split(/\s+/).filter(Boolean).slice(0,2).map(n=>n[0]).join('')):ui.icon('help')}</span><span><strong>${esc(m.databaseRecords?'Maya':m.practice.ownerName?owner:'Your credentialing team')}</strong><small>Your whole-practice specialist</small></span></div>${m.databaseRecords?(threadList||'<p>The practice conversation is not available yet. Ask your administrator to finish the conversation setup, then refresh this page.</p>'):open?`<form id="command-form" class="portal-form portal-inline-support" data-action-id="${esc(open.id)}"><label for="support-topic">What’s it about?</label><select id="support-topic" name="subject">${[...new Set([...topics,subject])].map(t=>`<option ${t===subject?'selected':''}>${esc(t)}</option>`).join('')}</select><label for="support-message">Your message</label><textarea id="support-message" name="text" required maxlength="2000" rows="5" placeholder="Tell your team what you need a hand with…">${esc(draft.text??'')}</textarea><p id="form-error" role="alert"></p><p class="c6-footnote">Use fictional information. This demo saves your conversation in the sandbox and sends no email or notification.</p><button class="c6-primary" type="submit">Save demo message ${ui.icon('arrow')}</button><details class="c6-sheet-detail"><summary>Link an enrollment (optional)</summary><label for="support-application">Which enrollment?</label><select id="support-application" name="applicationId"><option value="">Practice question</option>${m.applications.map(a=>`<option value="${esc(a.id)}" ${draft.applicationId===a.id?'selected':''}>${esc(a.provider)} · ${esc(a.payer)}</option>`).join('')}</select></details><p class="c6-draft-status">${draft.text?'Your unsent draft is kept in this session.':''}</p></form>`:'<p>No new conversation action is available in this scope.'}<section class="c6-messages recent-messages"><h2>Your conversations</h2>${threadList||'<p>No conversations yet.</p>'}</section>`;}
+function normalizeHistorySearch(value) {
+  return String(value ?? "")
+    .normalize("NFD")
+    .replace(/[\u0300-\u036f]/g, "")
+    .toLocaleLowerCase()
+    .replace(/[^\p{L}\p{N}@._-]+/gu, " ")
+    .trim();
+}
+export function historySearchMatches(event, model, search, ui) {
+  const terms = normalizeHistorySearch(search).split(/\s+/).filter(Boolean);
+  if (!terms.length) return true;
+  const haystack = normalizeHistorySearch(
+    [
+      event.summary,
+      event.clientDetails,
+      event.reference,
+      event.at,
+      ui.date(event.at),
+      updateContext(event, model),
+      event.displayContext?.category,
+    ]
+      .filter(Boolean)
+      .join(" "),
+  );
+  return terms.every((term) => haystack.includes(term));
+}
+export function progressSheet(m, { stats }) {
+  return {
+    title: "Your file progress",
+    html: `<p class="c6-sheet-context">${m.checks.approved} of ${m.checks.total} verified document checks</p>${stats(m, false)}<p>${m.milestones.sent} of ${m.milestones.total} enrollments have recorded submissions; ${m.milestones.confirmed} have verified final confirmation; ${m.milestones.effective} are currently in network.</p><p>The gauge counts reviewed document requirements in this practice. Receipt awaiting review earns no approval credit. Earlier valid evidence can remain on file while a new correction is requested.</p><p>Payer submission, confirmation and effective participation are separate recorded milestones.</p>`,
+  };
+}
+export function updateSheet(m, event, { date }) {
+  const c = event.displayContext ?? {};
+  return {
+    title: c.headline ?? event.summary,
+    html: `<p class="c6-sheet-context">${esc(updateContext(event, m))} · ${esc(date(event.at))}</p><p>${esc(event.summary)}</p>${event.clientDetails ? `<p>${esc(event.clientDetails)}</p>` : ""}${c.actorName ? `<p class="c6-footnote">Recorded by ${esc(c.actorName)}</p>` : ""}${event.reference ? `<div class="c6-reference"><span>Recorded reference <strong>${esc(event.reference)}</strong></span></div>` : ""}<p class="c6-footnote">This is a saved update. Opening or returning to it does not add work or advance progress.</p>`,
+  };
+}
+function docButton(m, r, { button }, primary = true) {
+  const p = documentRequestState(m, r),
+    action = m.actions.find(
+      (a) => a.kind === "document.upload" && a.requirementId === r.id,
+    );
+  return p.needsClient && action
+    ? button(
+        "Review document request →",
+        "action",
+        action.id,
+        primary ? "c6-primary" : "c6-text-link",
+      )
+    : button(
+        "View receipt & history →",
+        "document-status",
+        r.id,
+        primary ? "c6-primary" : "c6-text-link",
+      );
+}
+function docPreview(m, r) {
+  const p = documentRequestState(m, r);
+  return `<div class="c6-document-preview"><div class="c6-paper" aria-hidden="true"><strong>DOC</strong><span></span><span></span><i>Demo copy</i></div><div class="c6-preview-caption"><strong>${esc(r.title)}</strong><p>${esc(documentContext(m, r.id).scope)}</p><span>${esc(documentStatus(m, r))}</span></div></div>`;
+}
+export function requestsPage(m, ui) {
+  const states = m.requirements.map((r) => ({
+      r,
+      p: documentRequestState(m, r),
+    })),
+    needs = states.filter((x) => x.p.needsClient),
+    pending = states.filter((x) => x.p.pending),
+    feature = needs[0]?.r ?? pending[0]?.r ?? m.requirements[0],
+    others = needs.slice(1);
+  return `<div class="c6-page-title"><p class="c6-overline">Your file</p><h1>Documents</h1><p>${needs.length ? `${needs.length} document request${needs.length === 1 ? " needs" : "s need"} your attention.` : pending.length ? "Your copy is with your team." : "Your current document history stays here."}</p></div><div class="c6-checkbar r11-checkbar"><div><span>Document requirements reviewed</span><strong>${m.checks.approved} of ${m.checks.total}</strong></div><progress value="${m.checks.approved}" max="${Math.max(1, m.checks.total)}" aria-label="${m.checks.approved} of ${m.checks.total} document checks reviewed"></progress></div>${feature ? `<section class="c6-document-feature">${docPreview(m, feature)}${docButton(m, feature, ui)}<p>${documentRequestState(m, feature).pending ? "No need to upload the same copy again. Receipt alone does not count as approval." : "This request stays with its exact provider, payer and document. Other enrollments continue."}</p></section>` : '<div class="c6-empty"><h2>No document requests yet.</h2><p>Your team’s requests will appear here when they are recorded.</p></div>'}${others.length ? `<section class="portal-request-list"><h2>Also needs you</h2>${others.map(({ r }) => `<article><h3>${esc(r.title)}</h3><p>${esc(documentContext(m, r.id).scope)}</p>${docButton(m, r, ui, false)}</article>`).join("")}</section>` : ""}<section class="c6-reviewed"><h2>Already reviewed</h2>${
+    states
+      .filter((x) => x.r.approvedVersionId)
+      .map(({ r, p }) => {
+        const v = r.versions.find((v) => v.id === r.approvedVersionId);
+        return `<article class="portal-reviewed-row">${ui.icon("check")}<div><strong>${esc(r.title)}</strong><small>Version ${esc(v?.number ?? "")} · ${esc(ui.date(v?.reviewedAt ?? v?.receivedAt))}</small>${p.needsClient ? "<p>Earlier reviewed copy retained · An updated copy is still requested.</p>" : p.pending ? "<p>Earlier reviewed copy retained · New version awaiting review.</p>" : ""}${docButton(m, r, ui, false)}</div></article>`;
+      })
+      .join("") || "<p>No document version has been approved yet.</p>"
+  }</section><section class="portal-request-list"><h2>All document history</h2>${m.requirements.map((r) => `<article><h3>${esc(r.title)}</h3><p>${esc(documentStatus(m, r))}</p>${ui.button("View receipt & history", "document-status", r.id, "c6-text-link")}</article>`).join("")}</section>`;
+}
+export function documentStatusSheet(m, r, ui) {
+  const p = documentRequestState(m, r),
+    current = p.current,
+    optional = m.actions.find(
+      (a) => a.kind === "document.upload" && a.requirementId === r.id,
+    );
+  return {
+    title: p.pending
+      ? "Document received"
+      : p.needsClient
+        ? "An update is still needed."
+        : r.approvedVersionId
+          ? "Your copy is reviewed."
+          : "Your document history.",
+    html: `<p class="c6-sheet-context">${esc(documentContext(m, r.id).scope)}</p><p>${r.databaseDocument ? `${esc(r.databaseNote ?? "Database document record")}${r.hasFile ? " · A text file is attached." : " · No file is attached."}` : p.pending ? "Your copy is saved. Your team reviews this version next; no re-upload is needed." : p.needsClient ? "Your team has an open request for an updated copy. An earlier approved version can remain valid without closing this request." : "Each saved receipt and review stays with its exact version."}</p>${r.databaseDocument && r.hasFile ? ui.button("View saved file", "local-document-download", r.id, "c6-text-link") : ""}${p.needsClient ? docButton(m, r, ui) : ""}${current ? ui.button("View saved file", "download", current.id, "c6-text-link") : ""}${p.optional && optional ? `<details class="c6-sheet-detail"><summary>Optional replacement</summary><p>Adding another copy does not change the review of the existing version.</p>${ui.button("Add another copy (optional)", "action", optional.id, "c6-text-link")}</details>` : ""}${documentHistory(r, ui.date)}`,
+  };
+}
+export function historyPage(m, ui, options = {}) {
+  const records = sorted(m.history ?? []),
+    database = !!m.databaseRecords,
+    filters = [
+      ["all", "All updates"],
+      ["enrollment", "Enrollments"],
+      ["document", "Documents"],
+      ["notification", "Notifications"],
+      ["email", "Email logs"],
+      ["followup", "Payer follow-ups"],
+    ],
+    filter = database ? (options.filter ?? "all") : "all",
+    categoryRecords =
+      database && filter !== "all"
+        ? records.filter((e) => e.displayContext?.category === filter)
+        : records,
+    query = String(options.search ?? "").trim(),
+    matching = query
+      ? categoryRecords.filter((e) => historySearchMatches(e, m, query, ui))
+      : categoryRecords,
+    pageSize = 8,
+    pages = Math.ceil(matching.length / pageSize),
+    page = Math.min(options.page ?? 0, Math.max(0, pages - 1)),
+    visible = matching.slice(page * pageSize, (page + 1) * pageSize);
+  const pagination =
+    database && pages > 1
+      ? `<nav class="portal-pagination activity-pagination" aria-label="Timeline pages"><button type="button" data-activity-page="previous" ${page === 0 ? "disabled" : ""}>Previous</button><span>Showing ${page * pageSize + 1}–${Math.min((page + 1) * pageSize, matching.length)} of ${matching.length}</span><button type="button" data-activity-page="next" ${page >= pages - 1 ? "disabled" : ""}>Next</button></nav>`
+      : "";
+  const filtersHtml = database
+    ? `<nav class="activity-filters" aria-label="Filter timeline updates">${filters.map(([id, label]) => `<button type="button" data-activity-filter="${id}" aria-pressed="${filter === id}">${label}</button>`).join("")}</nav>`
+    : "";
+  const selectedLabel =
+      filters.find((item) => item[0] === filter)?.[1] ?? "All updates",
+    searchHtml = `<label class="portal-list-search activity-search"><svg viewBox="0 0 24 24" aria-hidden="true"><circle cx="10.8" cy="10.8" r="6.8"></circle><path d="m16 16 5 5"></path></svg><input type="search" data-activity-search aria-label="Search ${esc(selectedLabel.toLowerCase())}" placeholder="Search ${esc(selectedLabel.toLowerCase())}" value="${esc(options.search ?? "")}"></label>`,
+    emptyTitle = query
+      ? `No ${esc(selectedLabel.toLowerCase())} match your search.`
+      : filter === "all"
+        ? "No saved updates yet."
+        : `No ${esc(selectedLabel.toLowerCase())} yet.`,
+    emptyDescription = query
+      ? "Try another search, or choose a different category above."
+      : filter === "all"
+        ? "Recorded database updates will appear here."
+        : "Choose another filter to see other recent updates.";
+  return `<div class="c6-page-title"><p class="c6-overline">Your journey</p><h1>Your timeline.</h1><p>${database ? "Recent updates from your database, newest first. Each update is tied to its related provider or enrollment." : "Saved changes and completed steps. Each enrollment keeps its own outcome."}</p></div>${filtersHtml}${searchHtml}<section class="c6-history c6-activity">${visible.map((e) => `<article><time>${esc(ui.date(e.at))}${e.displayContext?.actorName ? " · " + esc(e.displayContext.actorName) : ""}</time><h3>${esc(e.summary)}</h3><p>${esc(updateContext(e, m))}</p>${e.clientDetails ? `<p>${esc(e.clientDetails)}</p>` : ""}${e.reference ? `<div class="c6-reference"><span>Recorded reference <strong>${esc(e.reference)}</strong></span></div>` : ""}</article>`).join("") || `<div class="c6-empty"><h2>${emptyTitle}</h2><p>${emptyDescription}</p></div>`}</section>${database ? `<p class="activity-count">${matching.length ? `Showing ${Math.min(page * pageSize + 1, matching.length)}–${Math.min((page + 1) * pageSize, matching.length)} of ${matching.length} updates` : "0 updates"}</p>${pagination}` : `<section class="c6-history-links"><h2>Payer follow-up histories</h2>${m.applications.map((a) => ui.link(`${esc(a.payer)} · ${esc(a.provider)} →`, "application", a.id, "c6-history-link")).join("")}</section>`}`;
+}
+export function updatesSheet(m, ui) {
+  const needs = m.requirements.filter(
+      (r) => documentRequestState(m, r).needsClient,
+    ),
+    docs = sorted(m.history).filter(
+      (e) => e.displayContext?.category === "document",
+    );
+  return {
+    title: needs.length ? "Something needs you." : "You’re up to date.",
+    html: `<p class="c6-sheet-context">Saved updates in ${esc(m.practice.name)}</p><h3>Needs your attention</h3>${needs.length ? needs.map((r) => `<article class="c6-profile"><strong>${esc(r.title)}</strong><p>${esc(documentContext(m, r.id).scope)}</p>${docButton(m, r, ui, false)}</article>`).join("") : "<p>No client document action is required right now.</p>"}<h3>Document updates</h3>${docs.length ? docs.map((e) => `<article class="t10-update-history c6-profile"><time>${esc(ui.date(e.at))}</time><strong>${esc(e.summary)}</strong><p>${esc(updateContext(e, m))}</p></article>`).join("") : "<p>No saved document update yet.</p>"}<p class="c6-footnote">Completed payer follow-ups stay in each enrollment’s history. No future staff schedule is shown. This demo sends no email or push notification.</p>${ui.link("View your timeline →", "activity")}`,
+  };
+}
+export function notificationsPopover(m, ui) {
+  const notices = sorted(m.history ?? []).filter(
+      (event) => event.displayContext?.category === "notification",
+    ),
+    unread = notices.filter(
+      (event) => event.displayContext?.read !== true,
+    ).length;
+  return {
+    html: `<section id="c6-notification-popover" class="c6-notification-popover" aria-label="Notifications" ${
+      ui.open ? "" : "hidden"
+    }><header class="c6-notification-popover-header"><h2>Notifications <span>${
+      unread
+        ? `${unread} new`
+        : "0 new"
+    }</span></h2>${
+      unread
+        ? '<button type="button" class="c6-text-link" data-action="mark-all-notifications-read">Mark all as read</button>'
+        : ""
+    }</header>${
+      notices.length
+        ? `<div class="c6-notification-list">${notices
+            .map(
+              (event) =>
+                `<article class="c6-notification-item ${event.displayContext?.read === true ? "is-read" : "is-unread"}"><span class="c6-notification-item-icon">${event.displayContext?.read === true ? ui.icon("check") : '<span class="c6-notification-unread-dot" aria-hidden="true"></span>'}</span><div><div class="c6-notification-item-heading"><strong>${esc(event.summary)}</strong><time>${esc(ui.date(event.at))}</time></div>${event.clientDetails ? `<p>${esc(event.clientDetails)}</p>` : ""}<a href="#/client/activity" class="c6-notification-details" data-action="view-notification">View details</a>${event.displayContext?.read !== true ? `<button type="button" class="c6-text-link" data-action="mark-notification-read" data-id="${esc(event.displayContext?.notificationId)}">Mark as read</button>` : ""}</div></article>`,
+            )
+            .join("")}</div>`
+        : '<div class="c6-notification-empty"><strong>You’re all caught up.</strong><p>New in-app notifications will appear here.</p></div>'
+    }<footer class="c6-notification-popover-footer"><span>${esc(m.practice.name)}</span><a href="#/client/activity">View all updates</a></footer></section>`,
+    unread,
+  };
+}
+export function supportPage(m, ui, draft = {}, requestDraft = {}) {
+  const owner = m.databaseRecords
+      ? "Maya"
+      : (m.practice.ownerName?.split(" · ")[0] ?? "your team"),
+    open = m.actions.find((a) => a.kind === "support.open"),
+    topics = [
+      "My document request",
+      "An enrollment update",
+      "My practice details",
+      "Something else",
+    ],
+    subject = draft.subject ?? topics[0];
+  const threadList = m.threads
+    .map(
+      (t) =>
+        `<article><h3>${esc(t.subject)}</h3><small>${esc({ "waiting-on-team": "Your team’s turn", "waiting-on-client": "Waiting for your reply", resolved: "Closed" }[t.status] ?? t.status)}</small><p class="c6-footnote">${esc(t.category ?? "General question")}</p>${t.messages.map((v) => `<p><strong>${esc(v.actorName)}</strong> · ${esc(ui.date(v.at))}</p><p>${esc(v.text)}</p>`).join("")}${m.databaseRecords && !["resolved"].includes(t.status) ? `<form id="local-support-form" class="portal-form portal-inline-support" data-ticket-id="${esc(t.id)}"><label for="local-support-comment">Your reply</label><textarea id="local-support-comment" name="comment" required maxlength="2000" rows="4" placeholder="Write a message…">${esc(draft.ticketId === t.id ? draft.comment ?? "" : "")}</textarea><p id="local-support-error" role="alert"></p><p class="c6-footnote">Saved to the practice conversation. No email or external message is sent.</p><button class="c6-primary" type="submit">Save reply ${ui.icon("arrow")}</button></form>` : ""}${m.actions
+          .filter((a) => a.threadId === t.id)
+          .map((a) => ui.button(esc(a.label), "action", a.id, "c6-text-link"))
+          .join("")}</article>`,
+    )
+    .join("");
+  const conversationSection = `<section class="c6-messages recent-messages"><h2>Your conversations</h2>${threadList || "<p>No conversations yet.</p>"}</section>`;
+  const createTicket = m.databaseRecords
+    ? `<section class="c6-profile c6-support-new"><h2>Start a support request</h2><p>Choose a topic and tell your practice team what you need.</p><form id="local-create-support-form" class="portal-form"><label for="new-support-category">Topic</label><select id="new-support-category" name="category" required><option value="general" ${!requestDraft.category || requestDraft.category === "general" ? "selected" : ""}>General question</option><option value="documents" ${requestDraft.category === "documents" ? "selected" : ""}>Document request</option><option value="enrollment" ${requestDraft.category === "enrollment" ? "selected" : ""}>Payer enrollment</option><option value="practice" ${requestDraft.category === "practice" ? "selected" : ""}>Practice details</option></select><label for="new-support-subject">Subject</label><input id="new-support-subject" name="subject" maxlength="160" required placeholder="Briefly describe your question" value="${esc(requestDraft.subject ?? "")}"><label for="new-support-description">Message</label><textarea id="new-support-description" name="description" rows="4" maxlength="4000" required placeholder="Share the details your team needs…">${esc(requestDraft.description ?? "")}</textarea><p id="new-support-error" role="alert"></p><p class="c6-footnote">Saved in your practice conversation. No email or external message is sent.</p><button class="c6-primary" type="submit">Send support request ${ui.icon("arrow")}</button></form></section>`
+    : "";
+  return `<div class="c6-page-title"><p class="c6-overline">Support</p><h1>Talk to ${esc(owner)}.</h1><p>A question about your file? Start here.</p></div><div class="c6-specialist"><span class="c6-avatar c6-maya" aria-hidden="true">${
+    m.databaseRecords
+      ? "M"
+      : m.practice.ownerName
+        ? esc(
+            owner
+              .split(/\s+/)
+              .filter(Boolean)
+              .slice(0, 2)
+              .map((n) => n[0])
+              .join(""),
+          )
+        : ui.icon("help")
+  }</span><span><strong>${esc(m.databaseRecords ? "Maya" : m.practice.ownerName ? owner : "Your credentialing team")}</strong><small>Your whole-practice specialist</small></span></div>${createTicket}${m.databaseRecords ? conversationSection : open ? `<form id="command-form" class="portal-form portal-inline-support" data-action-id="${esc(open.id)}"><label for="support-topic">What’s it about?</label><select id="support-topic" name="subject">${[...new Set([...topics, subject])].map((t) => `<option ${t === subject ? "selected" : ""}>${esc(t)}</option>`).join("")}</select><label for="support-message">Your message</label><textarea id="support-message" name="text" required maxlength="2000" rows="5" placeholder="Tell your team what you need a hand with…">${esc(draft.text ?? "")}</textarea><p id="form-error" role="alert"></p><p class="c6-footnote">Use fictional information. This demo saves your conversation in the sandbox and sends no email or notification.</p><button class="c6-primary" type="submit">Save demo message ${ui.icon("arrow")}</button><details class="c6-sheet-detail"><summary>Link an enrollment (optional)</summary><label for="support-application">Which enrollment?</label><select id="support-application" name="applicationId"><option value="">Practice question</option>${m.applications.map((a) => `<option value="${esc(a.id)}" ${draft.applicationId === a.id ? "selected" : ""}>${esc(a.provider)} · ${esc(a.payer)}</option>`).join("")}</select></details><p class="c6-draft-status">${draft.text ? "Your unsent draft is kept in this session." : ""}</p></form>` : "<p>No new conversation action is available in this scope."}${m.databaseRecords ? "" : conversationSection}`;
+}
