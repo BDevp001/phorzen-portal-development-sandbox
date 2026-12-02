@@ -1,0 +1,11 @@
+# The hosted packager verifies these presentation files byte for byte.
+web/tracking.css text eol=lf
+web/gauge-first.css text eol=lf
+web/desktop.css text eol=lf
+web/consumer.css text eol=lf
+web/home-pass.css text eol=lf
+web/style.css text eol=lf
+web/client.css text eol=lf
+web/offers.css text eol=lf
+web/patch.css text eol=lf
+web/focus-material.css text eol=lf

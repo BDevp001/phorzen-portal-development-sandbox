@@ -15,6 +15,7 @@
     "dev:internal:synthetic": "node testing-local/start-internal.mjs --synthetic-only",
     "typecheck": "node tools/typescript/bin/tsc --noEmit",
     "build": "node tools/typescript/bin/tsc && node scripts/check-safety.mjs",
+    "vercel-build": "npm run build && node scripts/build-vercel.mjs",
     "verify": "node scripts/verify-local.mjs",
     "format": "prettier --write \"{api,scripts,server,src,staging,staging-hosted,testing-local,web,public,public-journeys,public-lifecycle}/**/*.{mjs,js,ts,css,html}\" package.json tsconfig.json",
     "format:check": "prettier --check \"{api,scripts,server,src,staging,staging-hosted,testing-local,web,public,public-journeys,public-lifecycle}/**/*.{mjs,js,ts,css,html}\" package.json tsconfig.json"

@@ -1,0 +1,15 @@
+/public/
+/public-journeys/
+/public-lifecycle/
+/testing-local/
+/server/
+/database/
+/supabase/
+/docs/
+/local-postgres-project/
+/data/
+/exports/
+/uploads/
+/local-documents/
+/evidence/
+.env*
