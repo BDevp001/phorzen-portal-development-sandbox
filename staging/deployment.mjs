@@ -18,8 +18,10 @@ export async function createDeployment({input,verifiedTargets,providers,clock,de
   const uploadBroker=providers.uploadBroker?await providers.uploadBroker({config,store,objects,clock,deadlines}):null;if(uploadBroker)objects=uploadBroker.storage;
   const identity=cookieIdentity(createIdentityBoundary({config,provider:auth,deadlines,...(clock?{now:()=>Date.parse(clock.now())}:{})}));
   const storage=new PrivateStorage({config,store,provider:objects,deadlines});
-  const sessions=createSessions({config,provider:auth,identity,store,deadlines}),health=createHealth({config,pool,auth,objects,deadlines});
-  return {fetch:createHandler({config,identity,store,storage,sessions,health,uploadBroker}),store,storage,...(uploadBroker?{uploadBroker}:{})};
+  const clientData=providers.clientData?await providers.clientData(config):null;
+  const staffData=providers.staffData?await providers.staffData(config):null;
+  const sessions=createSessions({config,provider:auth,identity,store,deadlines}),health=createHealth({config,pool,auth,objects,deadlines,clientData});
+  return {fetch:createHandler({config,identity,store,storage,sessions,health,uploadBroker,clientData,staffData}),store,storage,...(uploadBroker?{uploadBroker}:{}),...(clientData?{clientData}:{}),...(staffData?{staffData}:{})};
 }
 // The checked-in entrypoint stays unavailable until an approved composition is
 // installed in a separate reviewed release. A request cannot install providers.

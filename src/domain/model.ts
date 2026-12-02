@@ -3,7 +3,7 @@ import type { OperationsState, SupportActionLink } from './operations-model.js';
 export type Role = 'client' | 'staff' | 'supervisor' | 'admin' | 'system';
 export interface Identity { id: string; name: string; role: Role; practiceIds: string[]; designated?: boolean }
 export interface Practice { id: string; name: string; ownerId: string; clientId: string; ownerOnLeave: boolean; timeZone: string }
-export interface Application { id: string; practiceId: string; provider: string; payer: string; providerId?:string; payerId?:string; planId?:string; locationIds?:string[]; state: string; status: string; hold: boolean; conditionsMet: boolean; submittedAt?:string; networkParticipation?:'in_network'|'par'|'non_par'|null; effectiveAt?: string; finalReference?: string; pause?: {reason:string;actorId:string;at:string} }
+export interface Application { id: string; practiceId: string; provider: string; providerType?:'individual'|'clinic'; payer: string; providerId?:string; payerId?:string; planId?:string; locationIds?:string[]; state: string; status: string; hold: boolean; conditionsMet: boolean; submittedAt?:string; networkParticipation?:'in_network'|'par'|'non_par'|null; effectiveAt?: string; finalReference?: string; pause?: {reason:string;actorId:string;at:string} }
 export interface Requirement { id: string; practiceId: string; title: string; applicationIds: string[]; cycle: number; taskId: string; purpose?:'prerequisite'|'supplement'|'written-proof'; requiredForSubmission?:boolean; linkedEvidenceVersionId?:string; proofOutcomeId?:string }
 export interface DocumentVersion {
   id: string; number: number; requirementId: string; originRequirementId: string;

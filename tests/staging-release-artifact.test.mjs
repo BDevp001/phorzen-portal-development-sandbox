@@ -1,3 +1,4 @@
+import {fileURLToPath} from 'node:url';
 import test from 'node:test';
 import assert from 'node:assert/strict';
 import {mkdtempSync,readFileSync,writeFileSync,existsSync,rmSync} from 'node:fs';
@@ -7,7 +8,7 @@ import {execFileSync} from 'node:child_process';
 import {buildReleaseArtifact,verifyReleaseArtifact,releaseTarget} from '../staging/release-artifact.mjs';
 import {buildArtifact} from '../staging/package-artifact.mjs';
 import {verifiedRuntimeTarget} from '../staging-hosted/verified-target.mjs';
-const sourceRoot=resolve(new URL('..',import.meta.url).pathname),sourceCommit='b'.repeat(40);
+const sourceRoot=resolve(fileURLToPath(new URL('..',import.meta.url))),sourceCommit='b'.repeat(40);
 const origin='https:'+['','phorzen-onboarding-v2-sandbox.vercel.app'].join('//');
 const approved=()=>({version:1,sourceCommit,cloudApprovalReference:'Sentinel_d94519b98adc81918e2717363162ffd1',codeReviewReference:'SYNTHETIC explicitly recorded release review',metadata:{projectRef:verifiedRuntimeTarget.projectRef,vercelProjectId:verifiedRuntimeTarget.vercelProjectId,environmentId:verifiedRuntimeTarget.environmentId,accountEmail:'fahad@phorzen.com',teamSlug:'phorzen-s-projects',origin,vercelAuthenticationVerified:true,verificationReference:'SYNTHETIC browser metadata only'}});
 function fixture(t){const dir=mkdtempSync(join(tmpdir(),'portal-release-'));t.after(()=>rmSync(dir,{force:true,recursive:true}));return {dir,out:join(dir,'artifact')};}

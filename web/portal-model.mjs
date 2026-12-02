@@ -4,7 +4,7 @@ export function portalModel(workspace){
  if(workspace?.contractVersion!==1||!workspace.data?.actor||!workspace.data?.practice||!Array.isArray(workspace.data.requirements)||!Array.isArray(workspace.data.applications))throw Error('WORKSPACE_UNCONFIRMED');
  const d=workspace.data,requirements=d.requirements,applications=d.applications;
  const approved=requirements.filter(r=>r.status==='approved'&&r.approvedVersionId).length;
- const providers=[];for(const a of applications){const id=a.providerId??`unresolved-${a.id}`;let p=providers.find(x=>x.id===id);if(!p){p={id,name:a.provider,scopeKnown:!!a.providerId,applications:[]};providers.push(p);}p.applications.push(a);}
+ const providers=[];for(const a of applications){const id=a.providerId??`unresolved-${a.id}`;let p=providers.find(x=>x.id===id);if(!p){p={id,name:a.provider,type:a.providerType??'individual',scopeKnown:!!a.providerId,applications:[]};providers.push(p);}p.applications.push(a);}
  const milestones={...Object.fromEntries(Object.keys(milestoneLabels).map(key=>[key,milestoneApplications(applications,key).length])),total:applications.length};
  const latest=newestHistory((d.history??[]).filter(e=>e.at&&Number.isFinite(Date.parse(e.at))))[0]??null;
  return {actor:d.actor,practice:d.practice,requirements,applications,providers,checks:{approved,total:requirements.length,percent:requirements.length?Math.round(100*approved/requirements.length):0},milestones,latest,actions:workspace.actions.filter(a=>!a.kind.startsWith('effect.')&&!a.kind.startsWith('local.')),history:d.history??[],threads:d.threads??[],tasks:d.tasks??[],revision:d.revision};

@@ -1,6 +1,6 @@
 import {test} from 'node:test';
 import assert from 'node:assert/strict';
-import {clientUploadDialog,clientCommandPresentation,includedDocument,documentHistory,prepareClientUpload,clientActionProblem} from '../web/client-dialogs.mjs';
+import {clientUploadDialog,clientCommandPresentation,includedDocument,documentHistory,prepareClientUpload,validateDemoTextFile,clientActionProblem} from '../web/client-dialogs.mjs';
 const requirement={id:'req-w9',title:'Signed W-9',status:'needs-update',applicationIds:['app-uhc'],versions:[{id:'v1',number:1,status:'returned',receivedAt:'2026-10-31T12:00:00Z'}]};
 const model={requirements:[requirement],applications:[{id:'app-uhc',provider:'Avery Morgan',payer:'UnitedHealthcare'},{id:'other',provider:'Another provider',payer:'Aetna'}]};
 const action={id:'upload-w9',kind:'document.upload',requirementId:'req-w9'};
@@ -18,5 +18,12 @@ test('automatic receipt timestamp and included sample feed the unchanged guarded
 test('recovery keeps original receipt time and reconstructs the same sample bytes',async()=>{const f=uploadForm({sample:true}),original='2026-10-31T12:00:00Z';prepareClientUpload(f,'req-w9',{pendingMetadata:{receivedAt:original},now:()=>{throw Error('new receipt time must not be made');},FileType:File,TransferType:Transfer});assert.equal(f.received.value,original);assert.equal(await f.input.files[0].text(),includedDocument('req-w9').text);});
 test('custom file bytes are never substituted or relaxed by the client presentation helper',()=>{const file=new File(['not a synthetic document'],'fictional.pdf',{type:'application/pdf'}),f=uploadForm({file});prepareClientUpload(f,'req-w9',{now:()=> '2026-11-01T00:00:00Z',TransferType:Transfer});assert.equal(f.input.files[0],file);assert.equal(f.input.files[0].type,'application/pdf');/* The unchanged intent/byte/finalize pipeline must still reject it. */});
 test('no selection produces a recoverable human error before any intent exists',()=>{const f=uploadForm();assert.throws(()=>prepareClientUpload(f,'req-w9',{TransferType:Transfer}),/Choose the included sample/);assert.equal(f.received.value,'');});
+test('demo upload preflight accepts canonical UTF-8 text and rejects unsupported names, bytes, whitespace and invalid UTF-8',()=>{
+ const valid=new TextEncoder().encode('SYNTHETIC test document').buffer;assert.equal(validateDemoTextFile({name:'synthetic-test.txt'},valid),'SYNTHETIC test document');
+ for(const file of [{name:'synthetic-test.pdf'},{name:'test.txt'}])assert.throws(()=>validateDemoTextFile(file,valid),/filename/);
+ for(const text of ['synthetic lowercase',' SYNTHETIC leading','SYNTHETIC trailing ','SYNTHETIC trailing\n'])assert.throws(()=>validateDemoTextFile({name:'synthetic-test.txt'},new TextEncoder().encode(text).buffer),/start with SYNTHETIC/);
+ assert.throws(()=>validateDemoTextFile({name:'synthetic-test.txt'},new Uint8Array([255,254]).buffer),/UTF-8/);
+ assert.throws(()=>validateDemoTextFile({name:'synthetic-test.txt'},new Uint8Array(20001).buffer),/20 KB/);
+});
 
 test('client error copy keeps canonical-file safeguards clear and does not expose raw codes',()=>{assert.match(clientActionProblem('SYNTHETIC_TEXT_UPLOAD_ONLY'),/Real documents remain disabled/);assert.match(clientActionProblem('SYNTHETIC_FILENAME_REQUIRED'),/synthetic-/);assert.doesNotMatch(clientActionProblem('SYNTHETIC_BYTES_NOT_CANONICAL'),/SYNTHETIC_BYTES_NOT_CANONICAL/);for(const code of ['unexpected','__proto__','constructor'])assert.equal(typeof clientActionProblem(code),'string');});

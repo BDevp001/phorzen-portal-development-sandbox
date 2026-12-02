@@ -11,6 +11,7 @@ export function createUploadBroker({config,store,objects,deadlines}){
  function context(envelope,binding,principal,intentId){
   const intent=envelope.uploads.find(i=>i.id===intentId&&i.subject===principal.subject&&i.actorId===binding.actor.id);
   if(!intent)fail('UPLOAD_INTENT_UNAVAILABLE',404);requireTenant(binding,intent.practiceId);
+  if(['abandoning','abandoned'].includes(intent.state))fail('UPLOAD_INTENT_ABANDONED',409);
   const requirement=envelope.state.requirements.find(r=>r.id===intent.requirementId&&r.practiceId===intent.practiceId);
   if(!requirement)fail('UPLOAD_SCOPE_CHANGED');authorize(envelope.state,binding.actor,intent.practiceId,requirement.taskId);
   if(intent.contentType!=='text/plain'||intent.bytes<1||intent.bytes>20000)fail('SYNTHETIC_TEXT_UPLOAD_ONLY',415);
@@ -44,11 +45,16 @@ export function createUploadBroker({config,store,objects,deadlines}){
   await store.transaction(principal,false,x=>{checked(x);return {changed:false,value:null};});
   const uploaded=await bounded(signal=>objects.put({bucket:saved.bucket,objectKey:saved.objectKey,bytes,expectedDigest:saved.digest,signal}),{milliseconds:limits.storage,signal:request.signal,code:'PRIVATE_UPLOAD_UNCONFIRMED'});
   if(uploaded?.stored!==true||uploaded.digest!==saved.digest)fail('PRIVATE_UPLOAD_UNCONFIRMED',503);
-  return store.transaction(principal,true,x=>{
+  try{return await store.transaction(principal,true,x=>{
    const intent=checked(x),changed=!['object-verified','domain-finalized'].includes(intent.state);
    if(changed){intent.state='object-verified';intent.verifiedAt=x.clock.now();}
    return {changed,value:{ok:true,intentId:intent.id,objectStored:true,documentReceived:false,approval:false,replayed:!changed||uploaded.replayed===true}};
-  });
+  });}catch(error){
+   // An abandon may win after the pre-write scope check. In that race, remove
+   // the just-written private object so a revoked upload cannot leave an orphan.
+   try{const state=await store.transaction(principal,false,({envelope,binding})=>{const i=envelope.uploads.find(row=>row.id===intentId&&row.subject===principal.subject&&row.actorId===binding.actor.id);return {changed:false,value:i?.state};});if(['abandoning','abandoned'].includes(state))await objects.remove({bucket:saved.bucket,objectKey:saved.objectKey});}catch{}
+   throw error;
+  }
  }
  const storage={...objects,uploadMode:'application-mediated',createUpload:issue,async probe({signal}={}){const result=await objects.probe({signal});return {ready:result.bucketVerified===true,productionReady:false,syntheticOnly:true,uploadCapabilitySeconds:120};}};
  return {storage,receive};

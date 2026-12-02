@@ -15,15 +15,16 @@ export function internalRoute(hash,role){
   }
   parts.shift();let page=parts[0]??'dashboard';if(!pages.has(page)||parts.length>2)throw Error();
   if(page==='configuration'&&role!=='admin')page='dashboard';
-  if([...p.keys()].some(k=>!['practice','segment','status','requirement'].includes(k))||[...p.keys()].some(k=>p.getAll(k).length!==1))throw Error();
-  const practiceId=p.get('practice')??undefined,segment=p.get('segment')??undefined,status=p.get('status')??undefined,requirementId=p.get('requirement')??undefined;
+  if([...p.keys()].some(k=>!['practice','segment','status','requirement','view'].includes(k))||[...p.keys()].some(k=>p.getAll(k).length!==1))throw Error();
+  const practiceId=p.get('practice')??undefined,segment=p.get('segment')??undefined,status=p.get('status')??undefined,requirementId=p.get('requirement')??undefined,view=p.get('view')??undefined;
+  if(view&&(!['practices','providers'].includes(view)||page!=='practices'))throw Error();
   if([practiceId,requirementId,parts[1]].some(v=>v!==undefined&&!idPattern.test(v))||segment&&!Object.hasOwn(internalSegments,segment)||status&&!Object.hasOwn(internalStatuses,status)||parts[1]&&page!=='application')throw Error();
-  return {page,...(practiceId?{practiceId}:{}),...(parts[1]?{id:parts[1]}:{}),...(segment?{segment}:{}),...(status?{status}:{}),...(requirementId?{requirementId}:{})};
+  return {page,...(practiceId?{practiceId}:{}),...(parts[1]?{id:parts[1]}:{}),...(segment?{segment}:{}),...(status?{status}:{}),...(requirementId?{requirementId}:{}),...(view?{view}:{})};
  }catch{return {page:'dashboard'};}
 }
 export function internalHash(r){
  if(!pages.has(r.page))throw Error('INTERNAL_ROUTE_UNAVAILABLE');
- const params=new URLSearchParams();for(const [key,value]of [['practice',r.practiceId],['segment',r.segment],['status',r.status],['requirement',r.requirementId]])if(value!==undefined)params.set(key,value);
+ const params=new URLSearchParams();for(const [key,value]of [['practice',r.practiceId],['segment',r.segment],['status',r.status],['requirement',r.requirementId],['view',r.view]])if(value!==undefined)params.set(key,value);
  return '#/internal/'+r.page+(r.id?'/'+encodeURIComponent(r.id):'')+(params.size?'?'+params:'');
 }
 export const internalScreen=r=>r.page==='support'?'support':r.page==='configuration'?'configuration':'tasks';
@@ -31,7 +32,12 @@ const creditTypes=Object.freeze({'document.reviewed':'review','document.returned
 const day=instant=>{try{return new Intl.DateTimeFormat('en-CA',{timeZone:'Asia/Karachi',year:'numeric',month:'2-digit',day:'2-digit'}).format(new Date(instant));}catch{return 'Unknown';}};
 /** Projection only. Inputs must be the server-authorized workspace, never raw state. */
 export function internalModel(w){
- const d=w?.data;if(w?.contractVersion!==1||!roles.has(d?.actor?.role)||!d.practice||!Array.isArray(d.requirements)||!Array.isArray(d.applications)||!Array.isArray(w.actions))throw Error('INTERNAL_WORKSPACE_REQUIRED');
+ const d=w?.data;if(w?.contractVersion!==1||!roles.has(d?.actor?.role)||!d.practice||!Array.isArray(w.actions))throw Error('INTERNAL_WORKSPACE_REQUIRED');
+ if(d.staffWorkspace){
+  const s=d.staffWorkspace;if(!Array.isArray(s.rows)||!Array.isArray(s.ledger)||!Array.isArray(s.providers)||!Array.isArray(s.documents)||!Array.isArray(s.tickets))throw Error('INTERNAL_WORKSPACE_REQUIRED');
+  return {actor:d.actor,practice:d.practice,choices:(w.authorizedPracticeChoices??[]).map(p=>({id:p.id,name:p.name,providerCount:p.providerCount,payerCount:p.payerCount??0})),rows:s.rows,ledger:s.ledger,actions:[],requirements:[],applications:d.applications??[],threads:d.threads??[],operations:{},counts:s.counts,credits:{review:0,followup:0,submission:0},navigation:[{page:'dashboard',label:'Dashboard'},{page:'practices',label:'Practices'},{page:'actions',label:'Action Tracker'},{page:'reporting',label:'Reporting'},{page:'support',label:'Support'},...(d.actor.role==='admin'?[{page:'configuration',label:'Practice responsibility'}]:[])],databaseRecords:true,providers:s.providers,documents:s.documents,tickets:s.tickets,workItems:s.workItems??[]};
+ }
+ if(!Array.isArray(d.requirements)||!Array.isArray(d.applications))throw Error('INTERNAL_WORKSPACE_REQUIRED');
  const actions=w.actions.filter(a=>!a.kind.startsWith('effect.')&&!a.kind.startsWith('local.'));
  const apps=d.applications,requirements=d.requirements,rows=[];
  const scope=r=>apps.filter(a=>r.applicationIds.includes(a.id)).map(a=>({id:a.id,provider:a.provider,payer:a.payer,state:a.state}));
@@ -63,5 +69,5 @@ export function internalModel(w){
 }
 export function internalRows(m,r){
  const segment=r.page==='documents'?'document_approval':r.page==='submissions'?'submissions':r.page==='followups'?'provider_followups':r.segment??'overall';
- const status=r.status??'needs_action';return m.rows.filter(x=>(segment==='overall'||x.segment===segment)&&x.group===status&&(!r.requirementId||x.requirementId===r.requirementId));
+ const status=r.status??'all';return m.rows.filter(x=>(segment==='overall'||x.segment===segment)&&(status==='all'||x.group===status)&&(!r.requirementId||x.requirementId===r.requirementId));
 }

@@ -1,3 +1,4 @@
+import {fileURLToPath} from 'node:url';
 import test from 'node:test';
 import assert from 'node:assert/strict';
 import {readFileSync,writeFileSync,mkdtempSync,rmSync,existsSync} from 'node:fs';
@@ -8,7 +9,7 @@ import {execFileSync} from 'node:child_process';
 import {containsPackageSecret,verifyArtifact} from '../staging/package-artifact.mjs';
 import {releaseTarget,buildReleaseArtifact,verifyReleaseArtifact} from '../staging/release-artifact.mjs';
 import {verifiedRuntimeTarget} from '../staging-hosted/verified-target.mjs';
-const sourceRoot=resolve(new URL('..',import.meta.url).pathname),sourceCommit='d'.repeat(40);
+const sourceRoot=resolve(fileURLToPath(new URL('..',import.meta.url))),sourceCommit='d'.repeat(40);
 const fakeJwt='eyJ'+'A'.repeat(24)+'.'+'B'.repeat(24)+'.'+'C'.repeat(24);
 const header=kind=>['-----BEGIN ',kind?kind+' ':'','PRIVATE KEY-----'].join('');
 const markers=[['jwt',fakeJwt],['private',header('')],['rsa',header('RSA')],['ec',header('EC')],['openssh',header('OPENSSH')],['server-key','sb_'+'secret_'+'x'.repeat(24)],['personal-token','sb'+'p_'+'y'.repeat(24)]];

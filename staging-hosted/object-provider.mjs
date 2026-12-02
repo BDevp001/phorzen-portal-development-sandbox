@@ -29,6 +29,12 @@ export function createSupabaseObjects({projectRef,serverKey,fetchImpl,millisecon
    r.body?.cancel().catch(()=>{});
    const saved=await read({objectKey,signal});if(digest(saved)!==expectedDigest)fail('PRIVATE_OBJECT_DIGEST_MISMATCH',409);return {stored:true,replayed:false,digest:expectedDigest};
   },
+  async remove({bucket:requested=bucket,objectKey,signal}){
+   if(requested!==bucket)fail('INVALID_PRIVATE_BUCKET',400);const path=keyPath(objectKey);await privateBucket(signal);
+   const r=await http('/storage/v1/object/'+bucket,{method:'DELETE',body:JSON.stringify({prefixes:[path]}),signal});
+   if(r.status!==200&&r.status!==204)rejectResponse(r,'PRIVATE_OBJECT_DELETE_UNCONFIRMED');
+   r.body?.cancel().catch(()=>{});return {removed:true};
+  },
   // Native signed-upload URLs last two hours. Never mislabel one as 120 seconds.
   async createUpload(){fail('SERVER_UPLOAD_MEDIATION_REQUIRED');},
   async probe({signal}={}){try{await privateBucket(signal);return {ready:false,bucketVerified:true,code:'SERVER_UPLOAD_MEDIATION_REQUIRED',productionReady:false};}catch{return {ready:false,bucketVerified:false,code:'PRIVATE_STORAGE_UNVERIFIED',productionReady:false};}}

@@ -162,6 +162,21 @@ test('staging storage checks tenant, current task authority and intent subject',
   f.db.row.payload.bindings.find(b=>b.subject===subjects.client).enabled=false;
   await assert.rejects(()=>f.storage.prepare(principal('client'),upload()));
 });
+test('staging abandoned upload is actor-scoped, private bytes are removed, and the old intent cannot finalize',async()=>{
+  const f=await fixture(),a=await f.storage.prepare(principal('client'),upload()),intent=f.db.row.payload.uploads[0],before=f.db.snapshot();f.objects.read=async()=>new Uint8Array(Buffer.from('SYNTHETIC PRIVATE BYTES!'));f.objects.objects.set(intent.objectKey,savedObject(intent));
+  await assert.rejects(()=>f.storage.abandon(principal('other'),{intentId:a.intentId}),e=>e.code==='UPLOAD_INTENT_UNAVAILABLE');
+  const result=await f.call('/api/storage/abandon',{role:'client',method:'POST',data:{intentId:a.intentId}});
+  assert.equal(result.status,200);assert.deepEqual(await result.json(),{ok:true,intentId:a.intentId,state:'abandoned',documentReceived:false});
+  assert.equal(f.db.row.payload.uploads[0].state,'abandoned');assert.equal(f.objects.objects.has(intent.objectKey),false);assert.deepEqual(f.db.row.payload.state,before.payload.state);
+  await assert.rejects(()=>f.storage.finalize(principal('client'),{intentId:a.intentId}),e=>e.code==='UPLOAD_INTENT_ABANDONED');
+  await assert.rejects(()=>f.storage.verify(principal('client'),{intentId:a.intentId}),e=>e.code==='UPLOAD_INTENT_ABANDONED');
+  const replacement=await f.storage.prepare(principal('client'),upload({key:'private-upload-replacement'}));assert.notEqual(replacement.intentId,a.intentId);
+});
+test('staging cannot abandon an upload after its domain receipt is finalized',async()=>{
+  const f=await fixture(),a=await f.storage.prepare(principal('client'),upload()),intent=f.db.row.payload.uploads[0];intent.state='domain-finalized';intent.versionId='synthetic-final-version';
+  await assert.rejects(()=>f.storage.abandon(principal('client'),{intentId:a.intentId}),e=>e.code==='UPLOAD_ALREADY_FINALIZED');
+  assert.equal(f.db.row.payload.uploads[0].state,'domain-finalized');
+});
 for(const [name,bad] of [['bytes',{bytes:25}],['digest',{digest:'0'.repeat(64)}],['private',{private:false}],['scope',{objectKey:'other/key'}],['target',{projectRef:'eytylcxdpdurkiulwfsw'}],['scanner',{validation:'pending'}]])test(`staging private object verification rejects ${name} mismatch without domain finalization`,async()=>{
   const f=await fixture(),a=await f.storage.prepare(principal('client'),upload()),intent=f.db.row.payload.uploads[0];f.objects.objects.set(intent.objectKey,savedObject(intent,bad));
   await assert.rejects(()=>f.storage.verify(principal('client'),{intentId:a.intentId}),e=>e.code==='OBJECT_NOT_VERIFIED');assert.equal(f.db.row.payload.uploads[0].state,'pending');assert.equal(f.db.row.payload.state.versions.length,1);

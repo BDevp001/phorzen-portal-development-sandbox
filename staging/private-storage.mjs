@@ -11,6 +11,9 @@ function context(envelope,binding,requirementId){
   authorize(envelope.state,binding.actor,r.practiceId,r.taskId);
   return r;
 }
+function activeIntent(intent){
+  if(['abandoning','abandoned'].includes(intent.state))fail('UPLOAD_INTENT_ABANDONED',409);
+}
 /** Stages immutable private synthetic objects. HEAD alone never emits receipt.
  * finalize joins verified canonical synthetic text bytes to one accepted domain
  * version/audit/receipt; real binary documents remain disabled.
@@ -31,7 +34,7 @@ export class PrivateStorage {
     const intent=await this.store.transaction(principal,true,({envelope,binding,clock})=>{
       const r=context(envelope,binding,input.requirementId);
       const prior=envelope.uploads.find(x=>x.subject===principal.subject&&x.key===input.key);
-      if(prior){if(prior.fingerprint!==fp)fail('IDEMPOTENCY_CONFLICT',409);return {changed:false,value:structuredClone(prior)};}
+      if(prior){if(prior.fingerprint!==fp)fail('IDEMPOTENCY_CONFLICT',409);activeIntent(prior);return {changed:false,value:structuredClone(prior)};}
       const id=randomUUID();
       const intent={id,subject:principal.subject,actorId:binding.actor.id,key:input.key,fingerprint:fp,...facts,practiceId:r.practiceId,taskId:r.taskId,bucket:this.bucket,objectKey:`${safeId(this.config.environmentId)}/${safeId(r.practiceId)}/${safeId(r.id)}/${id}`,createdAt:clock.now(),state:'pending'};
       envelope.uploads.push(intent);
@@ -42,6 +45,7 @@ export class PrivateStorage {
       context(envelope,binding,intent.requirementId);
       const saved=envelope.uploads.find(x=>x.id===intent.id&&x.subject===principal.subject);
       if(!saved)fail('UPLOAD_INTENT_UNAVAILABLE');
+      activeIntent(saved);
       return {changed:false,value:structuredClone(saved)};
     });
     const terminal=['object-verified','domain-finalized'].includes(saved.state);
@@ -59,6 +63,7 @@ export class PrivateStorage {
       context(envelope,binding,saved.requirementId);
       const current=envelope.uploads.find(x=>x.id===saved.id&&x.subject===principal.subject);
       if(!current||current.fingerprint!==saved.fingerprint)fail('UPLOAD_INTENT_UNAVAILABLE');
+      activeIntent(current);
       if(current.versionId)return {changed:false,value:{intentId:saved.id,state:'domain-finalized',documentReceived:true,domainFinalization:'complete',versionId:current.versionId}};
       if(current.state==='object-verified')return {changed:false,value:{intentId:saved.id,state:'object-verified',documentReceived:false,domainFinalization:'not-enabled'}};
       return {changed:false,value:{intentId:saved.id,state:'pending',documentReceived:false,upload:{url:capability.url,expiresIn:120,overwrite:false,...(capability.mode==='application-mediated'?{mode:capability.mode,headers:capability.headers}:{})}}};
@@ -68,6 +73,7 @@ export class PrivateStorage {
     const saved=await this.store.transaction(principal,false,({envelope,binding})=>{
       const intent=envelope.uploads.find(x=>x.id===intentId&&x.subject===principal.subject);
       if(!intent)fail('UPLOAD_INTENT_UNAVAILABLE',404);
+      activeIntent(intent);
       context(envelope,binding,intent.requirementId);
       return {changed:false,value:structuredClone(intent)};
     });
@@ -77,10 +83,43 @@ export class PrivateStorage {
       context(envelope,binding,saved.requirementId);
       const intent=envelope.uploads.find(x=>x.id===saved.id&&x.subject===principal.subject);
       if(!intent||intent.fingerprint!==saved.fingerprint)fail('UPLOAD_INTENT_UNAVAILABLE');
+      activeIntent(intent);
       const changed=!['object-verified','domain-finalized'].includes(intent.state);
       if(changed){intent.state='object-verified';intent.verifiedAt=clock.now();}
       if(intent.versionId)return {changed:false,value:{intentId:intent.id,state:'domain-finalized',documentReceived:true,domainFinalization:'complete',versionId:intent.versionId}};
       return {changed,value:{intentId:intent.id,state:'object-verified',documentReceived:false,domainFinalization:'not-enabled'}};
+    });
+  }
+  async abandon(principal,{intentId}){
+    if(typeof this.provider.remove!=='function')fail('STORAGE_DELETE_UNCONFIGURED',503);
+    const marked=await this.store.transaction(principal,true,({envelope,binding,clock})=>{
+      const intent=envelope.uploads.find(x=>x.id===intentId&&x.subject===principal.subject&&x.actorId===binding.actor.id);
+      if(!intent)fail('UPLOAD_INTENT_UNAVAILABLE',404);
+      requireTenant(binding,intent.practiceId);
+      context(envelope,binding,intent.requirementId);
+      if(intent.versionId||intent.state==='domain-finalized')fail('UPLOAD_ALREADY_FINALIZED',409);
+      if(intent.state==='abandoned')return {changed:false,value:{id:intent.id,objectKey:intent.objectKey,state:'abandoned'}};
+      if(!['pending','object-verified','abandoning'].includes(intent.state))fail('UPLOAD_INTENT_UNAVAILABLE',409);
+      if(intent.state!=='abandoning'){
+        intent.state='abandoning';
+        intent.abandonRequestedAt=clock.now();
+        delete intent.uploadTicket;
+      }
+      return {changed:true,value:{id:intent.id,objectKey:intent.objectKey,state:intent.state}};
+    });
+    if(marked.state==='abandoned')return {ok:true,intentId:marked.id,state:'abandoned',documentReceived:false};
+    await bounded(signal=>this.provider.remove({bucket:this.bucket,objectKey:marked.objectKey,signal}),{milliseconds:this.limits.storage,code:'STORAGE_DELETE_UNCONFIRMED'});
+    return this.store.transaction(principal,true,({envelope,binding,clock})=>{
+      const intent=envelope.uploads.find(x=>x.id===marked.id&&x.subject===principal.subject&&x.actorId===binding.actor.id);
+      if(!intent)fail('UPLOAD_INTENT_UNAVAILABLE',404);
+      requireTenant(binding,intent.practiceId);
+      context(envelope,binding,intent.requirementId);
+      if(intent.versionId||intent.state==='domain-finalized')fail('UPLOAD_ALREADY_FINALIZED',409);
+      if(intent.state==='abandoned')return {changed:false,value:{ok:true,intentId:intent.id,state:'abandoned',documentReceived:false}};
+      if(intent.state!=='abandoning')fail('UPLOAD_INTENT_UNAVAILABLE',409);
+      intent.state='abandoned';
+      intent.abandonedAt=clock.now();
+      return {changed:true,value:{ok:true,intentId:intent.id,state:'abandoned',documentReceived:false}};
     });
   }
   async finalize(principal,{intentId}){
@@ -88,6 +127,7 @@ export class PrivateStorage {
     const saved=await this.store.transaction(principal,false,({envelope,binding})=>{
       const intent=envelope.uploads.find(x=>x.id===intentId&&x.subject===principal.subject&&x.actorId===binding.actor.id);
       if(!intent)fail('UPLOAD_INTENT_UNAVAILABLE',404);
+      activeIntent(intent);
       requireTenant(binding,intent.practiceId);
       if(intent.versionId){const r=recover(envelope.state,binding.actor.id,intent.key);if(r.state!=='confirmed'||r.result?.versionId!==intent.versionId)fail('UPLOAD_RECOVERY_UNCERTAIN');return {changed:false,value:{intent:structuredClone(intent),recovered:r}};}
       context(envelope,binding,intent.requirementId);return {changed:false,value:{intent:structuredClone(intent)}};
@@ -103,6 +143,7 @@ export class PrivateStorage {
     return this.store.transaction(principal,true,({envelope,binding,clock})=>{
       const current=envelope.uploads.find(x=>x.id===intent.id&&x.subject===principal.subject&&x.actorId===binding.actor.id);
       if(!current||current.fingerprint!==intent.fingerprint)fail('UPLOAD_INTENT_UNAVAILABLE');
+      activeIntent(current);
       requireTenant(binding,current.practiceId);
       const existing=current.versionId?recover(envelope.state,binding.actor.id,current.key):null;
       if(existing?.state==='confirmed')return {changed:false,value:{ok:true,result:existing.result,replayed:true,operation:{version:1,actorId:binding.actor.id,key:current.key}}};
@@ -116,6 +157,7 @@ export class PrivateStorage {
     if(typeof this.provider.read!=='function')fail('BINARY_READ_PROVIDER_UNCONFIGURED');
     const authorizeVersion=({envelope,binding})=>{
       const intent=envelope.uploads.find(x=>x.versionId===versionId);
+      if(intent)activeIntent(intent);
       requireTenant(binding,intent?.practiceId);
       const data=view(envelope.state,binding.actor.id,intent.practiceId);
       if(!data.requirements.some(r=>r.versions.some(v=>v.id===versionId)))fail('FORBIDDEN',403);

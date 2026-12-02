@@ -10,7 +10,7 @@ import { syntheticOperationsSeed } from '../build/domain/operations-seed.js';
 const root=resolve(fileURLToPath(new URL('..',import.meta.url)));
 const assets=new Map([['/',['index.html','text/html; charset=utf-8']],['/app.js',['app.js','text/javascript; charset=utf-8']],['/styles.css',['styles.css','text/css; charset=utf-8']]]);
 function json(res,status,payload){res.writeHead(status,{'Content-Type':'application/json; charset=utf-8'});res.end(JSON.stringify(payload));}
-export function createApp({statePath,clock,slice='foundation'}={}) {
+export function createApp({statePath,clock,slice='foundation',database}={}) {
   if(!['foundation','lifecycle','operations','journeys','portal','document-feedback'].includes(slice))throw new Error('Unknown local slice.');
   statePath??=resolve(root,'data',slice==='document-feedback'?'document-feedback-state.json':slice==='portal'?'portal-state.json':slice==='journeys'?'journeys-state.json':slice==='operations'?'operations-state.json':slice==='lifecycle'?'lifecycle-state.json':'local-state.json');
   const store=new FileStore(statePath,clock,slice!=='foundation'?{seed:['operations','journeys','portal','document-feedback'].includes(slice)?syntheticOperationsSeed:syntheticLifecycleSeed,failureSinkPath:`${statePath}.audit-failures.json`}:{});
@@ -27,6 +27,10 @@ export function createApp({statePath,clock,slice='foundation'}={}) {
       if(host!==`127.0.0.1:${port}`){json(res,403,{ok:false,error:'Loopback host required.'});return;}
       const origin=`http://127.0.0.1:${port}`;
       const url=new URL(req.url,origin);
+      if(req.method==='GET'&&url.pathname==='/api/database-status'){
+        if(!database){json(res,503,{ok:false,code:'LOCAL_DATABASE_UNAVAILABLE'});return;}
+        const status=await database.verify();json(res,200,status);return;
+      }
       if(req.method==='GET'&&url.pathname==='/api/session'){
         json(res,200,{identities:store.state.identities.filter(i=>i.role!=='system').map(({id,name,role})=>({id,name,role})),actorId:'client-avery',mode:'synthetic-local-only',slice});return;
       }

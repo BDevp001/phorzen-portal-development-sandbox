@@ -7,13 +7,14 @@ import {execute} from '../build/domain/service.js';
 import {fixture,principal} from './helpers/staging-fixture.mjs';
 import {portalModel,requestedDocumentAction,milestoneApplications,route,routeHash,authorizedRoute} from '../web/portal-model.mjs';
 import {bindUploadIntent} from '../web/upload-intent.mjs';
+import {validateDemoTextFile} from '../web/client-dialogs.mjs';
 const source=readFileSync(new URL('../web/portal.mjs',import.meta.url),'utf8');
 const submitSource=source.slice(source.indexOf('async function submit(form){'),source.indexOf("document.addEventListener('submit'"));
 async function uploadHarness({save=()=>true,response}={}){
  const f=await fixture(),workspace=await f.store.read(principal('client'),{kind:'workspace',practiceId:'p1',screen:'documents'}),model=portalModel(workspace),action=model.actions.find(x=>x.kind==='document.upload');
  const state={session:{actor:model.actor},workspace,model,pending:null,error:''},requests=[],snapshots=[];let file=new File(['SYNTHETIC preserved file'],'synthetic-test.txt',{type:'text/plain'});
  const form={id:'upload-form',dataset:{actionId:action.id},isConnected:true,querySelector(s){if(s==='#form-error')return {textContent:''};if(s==='button[type=submit]')return {disabled:false};if(s==='[name=file]')return {files:[file]};throw Error(s);}};
- const context=vm.createContext({state,bindUploadIntent,crypto:{subtle:webcrypto.subtle,randomUUID},URL,Uint8Array,FormData:class{*[Symbol.iterator](){yield ['receivedAt','2026-10-28T11:00:00Z'];}},api:async(path,{data})=>{assert.equal(path,'/api/storage/intents');requests.push(structuredClone(data));const intent=await f.storage.prepare(principal('client'),data);return response?response(intent):{};},pendingSave(){snapshots.push(structuredClone(state.pending));return save();},render(){},postPending(){throw Error('Finalization was not reached in intent fault test');}});
+ const context=vm.createContext({state,bindUploadIntent,validateDemoTextFile,crypto:{subtle:webcrypto.subtle,randomUUID},URL,Uint8Array,FormData:class{*[Symbol.iterator](){yield ['receivedAt','2026-10-28T11:00:00Z'];}},api:async(path,{data})=>{assert.equal(path,'/api/storage/intents');requests.push(structuredClone(data));const intent=await f.storage.prepare(principal('client'),data);return response?response(intent):{};},pendingSave(){snapshots.push(structuredClone(state.pending));return save();},render(){},postPending(){throw Error('Finalization was not reached in intent fault test');}});
  vm.runInContext(submitSource+'\nglobalThis.invokeSubmit=submit;',context);
  return {f,state,requests,snapshots,invoke:()=>context.invokeSubmit(form),changeFile:()=>{file=new File(['SYNTHETIC altered file'],'synthetic-test.txt',{type:'text/plain'});}};
 }

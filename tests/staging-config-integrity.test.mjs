@@ -1,3 +1,4 @@
+import {fileURLToPath} from 'node:url';
 import test from 'node:test';
 import {createHash} from 'node:crypto';
 import assert from 'node:assert/strict';
@@ -8,7 +9,7 @@ import {spawnSync} from 'node:child_process';
 import {buildReleaseArtifact,verifyReleaseArtifact} from '../staging/release-artifact.mjs';
 import {verifiedRuntimeTarget} from '../staging-hosted/verified-target.mjs';
 import {canonicalJson} from '../staging/json-integrity.mjs';
-const sourceRoot=resolve(new URL('..',import.meta.url).pathname),sourceCommit='e'.repeat(40);
+const sourceRoot=resolve(fileURLToPath(new URL('..',import.meta.url))),sourceCommit='e'.repeat(40);
 function fixture(t){const dir=mkdtempSync(join(tmpdir(),'config-integrity-'));t.after(()=>rmSync(dir,{recursive:true,force:true}));const out=join(dir,'artifact');buildReleaseArtifact({sourceRoot,destination:out,sourceCommit,attestation:{version:1,sourceCommit,cloudApprovalReference:'Sentinel_d94519b98adc81918e2717363162ffd1',codeReviewReference:'SYNTHETIC config fixture',metadata:{...verifiedRuntimeTarget,accountEmail:'fahad@phorzen.com',teamSlug:'phorzen-s-projects',origin:'https:'+['','project-2aje7.vercel.app'].join('//'),vercelAuthenticationVerified:true,verificationReference:'SYNTHETIC metadata'}}});return {out,config:JSON.parse(readFileSync(join(out,'vercel.json')))};}
 function check(out){return spawnSync(process.execPath,['scripts/check-artifact.mjs'],{cwd:out,encoding:'utf8'});}
 for(const [name,format] of [['minified',c=>JSON.stringify(c)],['reordered',c=>JSON.stringify(Object.fromEntries(Object.entries(c).reverse()),null,4)+'\r\n'],['CRLF',c=>JSON.stringify(c,null,2).replaceAll('\n','\r\n')],['tabs',c=>JSON.stringify(c,null,'\t')]])test(`config ${name} remains semantically verified without rehashing`,t=>{const {out,config}=fixture(t),manifest=readFileSync(join(out,'artifact-manifest.json'));writeFileSync(join(out,'vercel.json'),format(config));assert.equal(verifyReleaseArtifact(out).credentialsIncluded,false);const r=check(out);assert.equal(r.status,0,r.stderr);assert.deepEqual(readFileSync(join(out,'artifact-manifest.json')),manifest);});

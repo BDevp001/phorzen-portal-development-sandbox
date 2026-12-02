@@ -9,7 +9,16 @@ export function installNoOutboundGuard() {
   if (installed) return;
   const deny = () => { const error = new Error('Outbound connections are disabled in local V2.'); error.code = 'LOCAL_ONLY_OUTBOUND_DENIED'; throw error; };
   globalThis.fetch = async () => deny();
-  net.connect = deny; net.createConnection = deny; net.Socket.prototype.connect = deny;
+  // Local V2 may reach only the owner's PostgreSQL listener; all other sockets stay blocked.
+  const localPostgres = args => {
+    const first=args[0];
+    if(typeof first==='number')return first===5432&&args[1]==='127.0.0.1';
+    return !!first&&typeof first==='object'&&Number(first.port)===5432&&first.host==='127.0.0.1';
+  };
+  const originalConnect=net.connect,originalCreateConnection=net.createConnection,originalSocketConnect=net.Socket.prototype.connect;
+  net.connect = (...args) => localPostgres(args)?originalConnect(...args):deny();
+  net.createConnection = (...args) => localPostgres(args)?originalCreateConnection(...args):deny();
+  net.Socket.prototype.connect = function(...args){return localPostgres(args)?originalSocketConnect.apply(this,args):deny();};
   tls.connect = deny;
   http.request = deny; http.get = deny; https.request = deny; https.get = deny;
   for (const key of ['resolve','resolve4','resolve6','reverse']) dns[key] = deny;

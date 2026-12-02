@@ -75,7 +75,7 @@ export class ProtocolDatabase {
 }
 export function authProvider(){return {kind:'auth',projectRef,revoked:new Set(),async keys(){return [jwk];},async checkSession(x){return {active:!this.revoked.has(x.subject),subject:x.subject,sessionId:x.sessionId,issuer:x.issuer};}};}
 export function objectProvider(){
-  return {kind:'storage',projectRef,private:true,objects:new Map(),calls:[],async createUpload(x){this.calls.push(x);return {...x,projectRef,private:true,url:`${config.supabaseOrigin}/storage/v1/object/upload/sign/${x.bucket}/${x.objectKey}?token=offline-capability`};},async head(x){this.calls.push(x);return structuredClone(this.objects.get(x.objectKey));}};
+  return {kind:'storage',projectRef,private:true,objects:new Map(),calls:[],async createUpload(x){this.calls.push(x);return {...x,projectRef,private:true,url:`${config.supabaseOrigin}/storage/v1/object/upload/sign/${x.bucket}/${x.objectKey}?token=offline-capability`};},async head(x){this.calls.push(x);return structuredClone(this.objects.get(x.objectKey));},async remove(x){this.calls.push(x);this.objects.delete(x.objectKey);return {removed:true};}};
 }
 export async function fixture(){
   const db=new ProtocolDatabase(),auth=authProvider(),objects=objectProvider();

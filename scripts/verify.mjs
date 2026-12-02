@@ -1,7 +1,8 @@
+import {fileURLToPath} from 'node:url';
 import { spawnSync } from 'node:child_process';
 import { mkdirSync, readdirSync, writeFileSync } from 'node:fs';
 import { resolve } from 'node:path';
-const root=resolve(new URL('..',import.meta.url).pathname);
+const root=resolve(fileURLToPath(new URL('..',import.meta.url)));
 const fileOnly=process.argv.includes('--file-only');
 // Explicitly retain, but do not bypass the denied bind for these socket cases.
 const socketPattern='^(?:HTTP first slice |HTTP denies |HTTP response security |R1/R2 HTTP |R3 HTTP |R4 HTTP |HTTP feed |prior (?:foundation|lifecycle|operations) HTTP mode )';

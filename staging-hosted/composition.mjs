@@ -1,3 +1,5 @@
+// Hosted dependency composition for the Vercel entry point: auth/session,
+// PostgreSQL domain store, Supabase REST data adapters, and private storage.
 import {validateConfig,AdapterError} from '../staging/config.mjs';
 import {createDeployment} from '../staging/deployment.mjs';
 import {createPgProvider,databaseTarget} from './pg-provider.mjs';
@@ -5,6 +7,8 @@ import {createSessionLookup} from './session-lookup.mjs';
 import {createSupabaseAuth} from './auth-provider.mjs';
 import {createSupabaseObjects} from './object-provider.mjs';
 import {createUploadBroker} from './upload-broker.mjs';
+import {createSupabaseClientData} from './client-data.mjs';
+import {createSupabaseStaffData} from './staff-data.mjs';
 export async function createHostedComposition({input,verifiedTargets,readSetting,makePool=createPgProvider,fetchImpl,clock,deadlines}){
  const config=validateConfig(input,verifiedTargets);
  if(config.projectRef!==databaseTarget.projectRef||config.vercelProjectId!==databaseTarget.vercelProjectId||config.environmentId!==databaseTarget.environmentId)throw new AdapterError('UNVERIFIED_HOSTED_TARGET');
@@ -14,8 +18,8 @@ export async function createHostedComposition({input,verifiedTargets,readSetting
  let dataPool,authPool;
  try{
   dataPool=makePool({connectionString:databaseUrl,target:databaseTarget,poolSize:3,deadlines});authPool=makePool({connectionString:databaseUrl,target:databaseTarget,poolSize:1,deadlines});
-  const sessionLookup=createSessionLookup({pool:authPool,deadlines}),auth=createSupabaseAuth({projectRef:config.projectRef,publishableKey,sessionLookup,fetchImpl,milliseconds:deadlines?.auth}),objects=createSupabaseObjects({projectRef:config.projectRef,serverKey,fetchImpl,milliseconds:deadlines?.storage});
-  const deployed=await createDeployment({input,verifiedTargets,clock,deadlines,providers:{postgres:async()=>dataPool,auth:async()=>auth,storage:async()=>objects,uploadBroker:options=>createUploadBroker(options)}});
+  const sessionLookup=createSessionLookup({pool:authPool,deadlines}),auth=createSupabaseAuth({projectRef:config.projectRef,publishableKey,sessionLookup,fetchImpl,milliseconds:deadlines?.auth}),objects=createSupabaseObjects({projectRef:config.projectRef,serverKey,fetchImpl,milliseconds:deadlines?.storage}),clientData=createSupabaseClientData({publishableKey,fetchImpl,milliseconds:deadlines?.data}),staffData=createSupabaseStaffData({publishableKey,objects,fetchImpl,milliseconds:deadlines?.data});
+  const deployed=await createDeployment({input,verifiedTargets,clock,deadlines,providers:{postgres:async()=>dataPool,auth:async()=>auth,storage:async()=>objects,clientData:async()=>clientData,staffData:async()=>staffData,uploadBroker:options=>createUploadBroker(options)}});
   return {...deployed,close:async()=>{await Promise.allSettled([dataPool.close(),authPool.close()]);}};
  }catch{await Promise.allSettled([dataPool?.close(),authPool?.close()]);throw new AdapterError('HOSTED_COMPOSITION_UNAVAILABLE');}
 }

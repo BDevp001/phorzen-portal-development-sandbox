@@ -16,6 +16,14 @@ export function includedDocument(requirementId) {
   return {name:`synthetic-demo-${requirementId}.txt`,type:'text/plain',text:`SYNTHETIC included document preview for ${requirementId}`};
 }
 
+export function validateDemoTextFile(file,bytes) {
+  if(!/^synthetic-[a-zA-Z0-9_.-]+\.txt$/.test(file?.name??''))throw Error('Use a demo filename like synthetic-example.txt.');
+  if(!(bytes instanceof ArrayBuffer)||bytes.byteLength<1||bytes.byteLength>20000)throw Error('Choose a plain-text demo file under 20 KB.');
+  let text;try{text=new TextDecoder('utf-8',{fatal:true}).decode(bytes);}catch{throw Error('Save the demo file as UTF-8 plain text.');}
+  if(!text.startsWith('SYNTHETIC')||text!==text.trim())throw Error('Demo text must start with SYNTHETIC and have no extra space or newline at the beginning or end.');
+  return text;
+}
+
 export function prepareClientUpload(form,requirementId,{pendingMetadata,now=()=>new Date().toISOString(),FileType=File,TransferType=DataTransfer}={}) {
   const fileInput=form.querySelector('[name=file]'),sample=form.querySelector('[name=sample]');
   if(sample?.checked){const document=includedDocument(requirementId),transfer=new TransferType();transfer.items.add(new FileType([document.text],document.name,{type:document.type}));fileInput.files=transfer.files;}

@@ -1,5 +1,9 @@
+// Single API route dispatcher shared by hosted Vercel and the synthetic local
+// preview. Keep route names/validation here; provider-specific data access lives
+// behind the clientData/staffData adapters supplied at composition time.
 import { AdapterError } from './config.mjs';
 import {unconfiguredHealth} from './health.mjs';
+import {accessToken} from './sessions.mjs';
 
 const headers={
   'Content-Type':'application/json; charset=utf-8','Cache-Control':'no-store','X-Content-Type-Options':'nosniff',
@@ -18,7 +22,7 @@ export const unavailable=()=>json(503,{...unconfiguredHealth(),confirmed:false})
 /** Fetch-compatible Vercel Node handler. No listener, timers, synthetic auth,
  * schema creation or external delivery is installed at import/startup.
  */
-export function createHandler({config,identity,store,storage,sessions,health,uploadBroker}){
+export function createHandler({config,identity,store,storage,sessions,health,uploadBroker,clientData,staffData}){
   return async request=>{
     try{
       const url=new URL(request.url);
@@ -34,6 +38,46 @@ export function createHandler({config,identity,store,storage,sessions,health,upl
       }
       const principal=await identity(request);
       if(url.searchParams.has('actorId'))throw new AdapterError('CALLER_IDENTITY_DISABLED',403);
+      const clientDocument=url.pathname.match(/^\/api\/client-data\/documents\/([0-9a-f-]{36})$/i);
+      if(request.method==='GET'&&clientDocument){
+        if(!clientData||typeof clientData.readDocument!=='function')throw new AdapterError('CLIENT_DATA_UNAVAILABLE');
+        const file=await clientData.readDocument(principal,clientDocument[1],{token:accessToken(request),signal:request.signal});
+        const fileName=file.name.replace(/["\\\r\n]/g,'_');return new Response(file.content,{headers:{...headers,'Content-Type':'text/plain; charset=utf-8','Content-Disposition':`inline; filename="${fileName}"`}});
+      }
+      const clientSupport=url.pathname.match(/^\/api\/client-data\/support\/([0-9a-f-]{36})$/i);
+      if(request.method==='POST'&&(url.pathname==='/api/client-data/documents'||clientSupport)){
+        if(!clientData)throw new AdapterError('CLIENT_DATA_UNAVAILABLE');const input=await body(request),ctx={token:accessToken(request),signal:request.signal};
+        const saved=clientSupport?await clientData.appendSupportComment(principal,clientSupport[1],input,ctx):await clientData.uploadDocument(principal,input,ctx);
+        return json(clientSupport?200:201,{ok:true,...saved});
+      }
+      const staffSupport=url.pathname.match(/^\/api\/staff-data\/support\/([0-9a-f-]{36})$/i);
+      const staffDocument=url.pathname.match(/^\/api\/staff-data\/documents\/([0-9a-f-]{36})$/i);
+      if(request.method==='GET'&&staffDocument){
+        const ctx={token:accessToken(request),signal:request.signal};
+        if(!staffData||typeof staffData.handles!=='function'||!await staffData.handles(principal,ctx)||typeof staffData.readDocument!=='function')throw new AdapterError('STAFF_SCOPE_REQUIRED',403);
+        const file=await staffData.readDocument(principal,staffDocument[1],ctx),fileName=file.name.replace(/["\\\r\n]/g,'_');
+        return new Response(file.content,{headers:{...headers,'Content-Type':'text/plain; charset=utf-8','Content-Disposition':`inline; filename="${fileName}"`}});
+      }
+      if(request.method==='POST'&&staffSupport){
+        const ctx={token:accessToken(request),signal:request.signal};
+        if(!staffData||typeof staffData.handles!=='function'||!await staffData.handles(principal,ctx)||typeof staffData.appendSupportReply!=='function')throw new AdapterError('STAFF_SCOPE_REQUIRED',403);
+        return json(200,{ok:true,...await staffData.appendSupportReply(principal,staffSupport[1],await body(request),ctx)});
+      }
+      if(request.method==='POST'&&url.pathname==='/api/staff-data/reassign'){
+        const ctx={token:accessToken(request),signal:request.signal};
+        if(!staffData||typeof staffData.handles!=='function'||!await staffData.handles(principal,ctx)||typeof staffData.reassignPractice!=='function')throw new AdapterError('ADMIN_SCOPE_REQUIRED',403);
+        return json(200,{ok:true,...await staffData.reassignPractice(principal,await body(request),ctx)});
+      }
+      if(request.method==='GET'&&url.pathname==='/api/staff-directory'&&staffData&&typeof staffData.handles==='function'&&await staffData.handles(principal,{token:accessToken(request),signal:request.signal})){
+        if(typeof staffData.readDirectory!=='function')throw new AdapterError('ADMIN_SCOPE_REQUIRED',403);
+        return json(200,await staffData.readDirectory(principal,{practiceId:url.searchParams.get('practiceId')??undefined,token:accessToken(request),signal:request.signal}));
+      }
+      if(request.method==='GET'&&url.pathname==='/api/client-data'){
+        if(!clientData||typeof clientData.read!=='function')throw new AdapterError('CLIENT_DATA_UNAVAILABLE');
+        const section=url.searchParams.get('section')??'overview';
+        const recordId=url.searchParams.get('id')??undefined;
+        return json(200,await clientData.read(principal,{section,recordId,token:accessToken(request),signal:request.signal}));
+      }
       if(request.method==='PUT'&&/^\/api\/storage\/upload\/[0-9a-f-]{36}$/i.test(url.pathname)){
         if(!uploadBroker||url.search)throw new AdapterError('UPLOAD_BROKER_UNAVAILABLE',404);
         return json(200,await uploadBroker.receive(principal,request,{intentId:url.pathname.split('/').at(-1)}));
@@ -45,14 +89,17 @@ export function createHandler({config,identity,store,storage,sessions,health,upl
       if(request.method==='GET'){
         const route={'/api/bootstrap':'bootstrap','/api/session':'session','/api/workspace':'workspace','/api/view':'view','/api/document-interactions':'feedback','/api/recovery':'recovery','/api/action':'action','/api/staff-directory':'directory'}[url.pathname];
         if(!route)throw new AdapterError('UNKNOWN_ROUTE',404);
+        if(route==='workspace'&&staffData&&typeof staffData.handles==='function'&&await staffData.handles(principal,{token:accessToken(request),signal:request.signal})){
+          return json(200,await staffData.read(principal,{practiceId:url.searchParams.get('practiceId')??undefined,page:url.searchParams.get('page')??'dashboard',screen:url.searchParams.get('screen')??undefined,token:accessToken(request),signal:request.signal}));
+        }
         return json(200,await store.read(principal,{kind:route,practiceId:url.searchParams.get('practiceId')??undefined,screen:url.searchParams.get('screen')??undefined,key:url.searchParams.get('key')??undefined,after:url.searchParams.get('after')??undefined,limit:url.searchParams.has('limit')?Number(url.searchParams.get('limit')):undefined,threadId:url.searchParams.get('threadId')??undefined,linkId:url.searchParams.get('linkId')??undefined}));
       }
       if(request.method==='POST'){
-        if(!['/api/command','/api/storage/intents','/api/storage/verify','/api/storage/finalize'].includes(url.pathname))throw new AdapterError('UNKNOWN_ROUTE',404);
+        if(!['/api/command','/api/storage/intents','/api/storage/verify','/api/storage/finalize','/api/storage/abandon'].includes(url.pathname))throw new AdapterError('UNKNOWN_ROUTE',404);
         const input=await body(request);
         if(url.pathname==='/api/command')return json(200,await store.command(principal,input));
         if(!storage)throw new AdapterError('PRIVATE_STORAGE_UNCONFIGURED');
-        return json(200,await (url.pathname==='/api/storage/intents'?storage.prepare(principal,input):url.pathname==='/api/storage/finalize'?storage.finalize(principal,input??{}):storage.verify(principal,input??{})));
+        return json(200,await (url.pathname==='/api/storage/intents'?storage.prepare(principal,input):url.pathname==='/api/storage/finalize'?storage.finalize(principal,input??{}):url.pathname==='/api/storage/abandon'?storage.abandon(principal,input??{}):storage.verify(principal,input??{})));
       }
       throw new AdapterError('METHOD_NOT_ALLOWED',405);
     }catch(error){

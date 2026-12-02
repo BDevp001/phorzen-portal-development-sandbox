@@ -3,7 +3,7 @@ const databaseCodes=new Set(['DATABASE_CONTRACT_READY','SYNTHETIC_SNAPSHOT_UNCON
 const databaseSummary=result=>({connected:typeof result?.connected==='boolean'?result.connected:null,foundationVerified:typeof result?.foundationVerified==='boolean'?result.foundationVerified:null,code:databaseCodes.has(result?.code)?result.code:null});
 const scope={verificationScope:'provider-readiness-only',loginVerification:'not-performed-by-health'};
 export const unconfiguredHealth=()=>({ok:false,ready:false,productionReady:false,mode:'synthetic-staging',dependencies:{database:'unconfigured',authentication:'unconfigured',storage:'unconfigured'},databaseValidation:databaseSummary(),...scope,features:{syntheticTextUpload:false,realDocuments:false},code:'STAGING_PROVIDERS_NOT_INSTALLED'});
-export function createHealth({config,pool,auth,objects,deadlines}){
+export function createHealth({config,pool,auth,objects,deadlines,clientData}){
  const limits=budgets(deadlines);
  return async()=>{
   const dependencies={};let databaseValidation=databaseSummary();
@@ -11,7 +11,9 @@ export function createHealth({config,pool,auth,objects,deadlines}){
    if(typeof provider.probe!=='function'){dependencies[name]='not-verified';return;}
    try{const r=await bounded(signal=>provider.probe({signal}),{milliseconds:limits.auth,code:'HEALTH_PROBE_TIMEOUT'});dependencies[name]=r?.ready===true?'ready':'unconfigured';if(name==='database')databaseValidation=databaseSummary(r);}catch{dependencies[name]='unavailable';if(name==='database')databaseValidation=databaseSummary({code:'DATABASE_PROBE_UNAVAILABLE'});}
   }));
-  const ready=Object.values(dependencies).every(v=>v==='ready')&&typeof auth.signIn==='function'&&typeof auth.signOut==='function'&&typeof objects.read==='function';
-  return {ok:ready,ready,productionReady:false,mode:'synthetic-staging',providerMode:pool.diagnosticMode??'configured-provider',dependencies,databaseValidation,...scope,features:{syntheticTextUpload:ready,realDocuments:false},delivery:'simulation',storageOrigin:config.supabaseOrigin};
+  let clientDataReady=false;
+  if(clientData&&typeof clientData.probe==='function')try{clientDataReady=(await bounded(signal=>clientData.probe({signal}),{milliseconds:limits.auth,code:'CLIENT_DATA_HEALTH_TIMEOUT'}))?.ready===true;}catch{}
+  const ready=Object.values(dependencies).every(v=>v==='ready')&&typeof auth.signIn==='function'&&typeof auth.signOut==='function'&&typeof objects.read==='function'&&(!clientData||clientDataReady);
+  return {ok:ready,ready,productionReady:false,mode:'synthetic-staging',providerMode:pool.diagnosticMode??'configured-provider',dependencies,databaseValidation,...scope,features:{syntheticTextUpload:ready,realDocuments:false,clientData:clientDataReady},...(clientDataReady?{clientData:true,clientDataMode:clientData.kind??'configured'}:{}),delivery:'simulation',storageOrigin:config.supabaseOrigin};
  };
 }

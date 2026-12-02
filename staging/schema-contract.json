@@ -9,7 +9,7 @@
     },
     "portal_private.runtime_snapshots": {
       "columns": {"environment_id": "text primary key references environment_sentinel", "revision": "bigint nonnegative", "payload": "jsonb not null"},
-      "payload": {"version": 1, "state": "accepted synthetic domain State", "bindings": "server-managed subject to actor and explicit practiceIds", "uploads": "private pending/object-verified intents; no fabricated domain receipt"},
+      "payload": {"version": 1, "state": "accepted synthetic domain State", "bindings": "server-managed subject to actor and explicit practiceIds", "uploads": "private pending/object-verified/abandoning/abandoned intents; no fabricated domain receipt"},
       "browserGrants": false,
       "writeContract": "one FOR UPDATE lock and one atomic JSONB revision update; no cached authority"
     }

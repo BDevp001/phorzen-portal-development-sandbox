@@ -8,6 +8,7 @@ import {commandAcknowledged,classifyRecovery} from '../web/acknowledgements.mjs'
 import {bindUploadIntent} from '../web/upload-intent.mjs';
 import {portalModel} from '../web/portal-model.mjs';
 import {digest} from '../staging/config.mjs';
+import {validateDemoTextFile} from '../web/client-dialogs.mjs';
 const source=readFileSync(new URL('../web/portal.mjs',import.meta.url),'utf8');
 const pendingSource=source.slice(source.indexOf('const pendingKey='),source.indexOf('function notice('));
 const postSource=source.slice(source.indexOf('async function postPending(){'),source.indexOf('async function submit(form){'));
@@ -16,7 +17,7 @@ const operation=(actor='admin-robin',key='SYNTHETIC-OWNER-A')=>({kind:'command',
 const namespace=actor=>`phorzen-synthetic-pending:${actor}`;
 function harness(state,extra={}){
  const stored=new Map(),trace=[];
- const context=vm.createContext({state,URLSearchParams,URL,Uint8Array,JSON,commandAcknowledged,classifyRecovery,bindUploadIntent,
+ const context=vm.createContext({state,URLSearchParams,URL,Uint8Array,JSON,commandAcknowledged,classifyRecovery,bindUploadIntent,validateDemoTextFile,
  sessionStorage:{getItem:k=>stored.get(k)??null,setItem:(k,v)=>stored.set(k,v),removeItem:k=>stored.delete(k)},dialog:{close(){trace.push('close');}},notice(){trace.push('notice');},load:async()=>trace.push('load'),render(){trace.push('render');},...extra});
  vm.runInContext(pendingSource+postSource+'\nglobalThis.post=postPending;globalThis.recover=checkRecovery;globalThis.save=pendingSave;',context);
  return {context,stored,trace};
