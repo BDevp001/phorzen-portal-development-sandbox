@@ -1,5 +1,5 @@
--- Owner-reviewed hosted change. Do not run against production as part of local work.
--- The function runs as the caller and remains subject to each table's RLS policies.
+-- Adds the admin reassignment RPC used by the hosted staff adapter.
+-- Invoker rights keep this function subject to the existing table RLS policies.
 CREATE OR REPLACE FUNCTION public.admin_reassign_practice(
   p_practice_id uuid,
   p_new_staff_id uuid,
