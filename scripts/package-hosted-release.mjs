@@ -1,8 +1,9 @@
+import { fileURLToPath } from "node:url";
 import { readFileSync } from "node:fs";
 import { resolve } from "node:path";
 import { execFileSync } from "node:child_process";
 import { buildReleaseArtifact } from "../staging/release-artifact.mjs";
-const root = resolve(new URL("..", import.meta.url).pathname);
+const root = fileURLToPath(new URL("..", import.meta.url));
 if (process.argv.length !== 4)
   throw Error(
     "Supply exactly a reviewed nonsecret attestation JSON and NEW external artifact directory",

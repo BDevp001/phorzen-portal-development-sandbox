@@ -619,24 +619,118 @@ body[data-interface="client"] .c6-notification-popover .c6-notification-item-ico
   border-radius: 14px;
   color: #743000 !important;
 }
+/* The sign-in screen has no bottom navigation to reserve space for. */
+body[data-interface="client"] #main.portal-login-page {
+  box-sizing: border-box;
+  display: grid;
+  place-items: center;
+  width: 100%;
+  max-width: none;
+  min-height: 100vh;
+  min-height: 100dvh;
+  margin: 0;
+  padding: max(16px, env(safe-area-inset-top)) max(16px, env(safe-area-inset-right))
+    max(16px, env(safe-area-inset-bottom)) max(16px, env(safe-area-inset-left));
+  background: radial-gradient(ellipse at 50% 10%, #e7eefb, transparent 68%), #f5f7fb;
+}
 .integration-login {
-  max-width: 430px;
-  margin: 8vh auto;
-  padding: 28px;
+  box-sizing: border-box;
+  width: min(100%, 27rem);
+  min-width: 0;
+  overflow: hidden;
+  border: 1px solid #d6e1f1;
+  border-radius: clamp(16px, 4vw, 24px);
   background: #fff;
-  border-radius: 22px;
-  box-shadow: 0 12px 40px #142c5710;
+  box-shadow: 0 18px 54px #18335f15;
 }
-.integration-login h1 {
-  font-size: 32px !important;
+.integration-login .portal-login-header {
+  display: grid;
+  justify-items: center;
+  gap: clamp(12px, 3vw, 20px);
+  padding: clamp(20px, 5vw, 32px) clamp(16px, 5vw, 28px);
+  border-bottom: 1px solid #dce6f4;
+  background: linear-gradient(135deg, #eaf1fc, #f8faff);
+  text-align: center;
 }
-.integration-login label,
+.integration-login .portal-login-logo {
+  display: block;
+  width: clamp(120px, 36vw, 152px);
+  max-width: 100%;
+  height: auto;
+}
+.integration-login #portal-login-title {
+  margin: 0;
+  color: #142747;
+  font-size: clamp(1.35rem, 4.8vw, 1.7rem);
+  line-height: 1.2;
+  letter-spacing: -.025em;
+  overflow-wrap: anywhere;
+}
+.integration-login .portal-login-content {
+  padding: clamp(16px, 5vw, 28px);
+}
+.integration-login #sign-in {
+  display: grid;
+  gap: 14px;
+  margin: 0;
+}
+.integration-login #sign-in label {
+  margin: 0 0 6px;
+  color: #263d61;
+  font-weight: 600;
+}
+.integration-login #sign-in input {
+  box-sizing: border-box;
+  width: 100%;
+  min-width: 0;
+  min-height: 46px;
+  padding: 10px 12px;
+  border: 1px solid #c7d5e9;
+  border-radius: 10px;
+  background: #f7f9fd;
+  color: #142747;
+  font-size: 16px;
+}
+.integration-login #sign-in input:focus-visible {
+  outline: 2px solid #355ed3;
+  outline-offset: 2px;
+}
+.integration-login #sign-in .c6-primary {
+  width: 100%;
+  min-height: 46px;
+  margin: 4px 0 0;
+  padding: 10px 14px;
+  border-radius: 10px;
+  background: #2d538b;
+  color: #fff;
+}
+.integration-login #sign-in .c6-primary:hover:enabled {
+  background: #203e6b;
+}
+.integration-login .integration-error,
+.integration-login #sign-in-error {
+  padding: 10px 12px;
+  border-radius: 10px;
+  background: #fff0e8;
+  color: #743000;
+  overflow-wrap: anywhere;
+  font-size: .875rem;
+}
+.integration-login .integration-error {
+  margin: 0 0 14px;
+}
+.integration-login #sign-in-error {
+  margin: 0;
+}
+.integration-login #sign-in-error:empty,
+.integration-login .integration-health:empty {
+  display: none;
+}
 .portal-form label {
   display: block;
   font-size: 14px;
   margin: 14px 0 6px;
 }
-.integration-login input,
 .portal-form input,
 .portal-form textarea,
 .portal-form select {
@@ -811,9 +905,6 @@ body[data-interface="client"] .c6-notification-popover .c6-notification-item-ico
 @media (min-width: 1100px) {
   body[data-role="client"] .c6-shell main {
     padding-top: 12px;
-  }
-  .integration-login {
-    margin: 10vh auto;
   }
   .integration-record {
     max-width: 900px;
@@ -3116,4 +3207,386 @@ body[data-interface="client"] .portal-overview-summary button:focus-visible {
   body[data-interface="client"] .portal-pagination button {
     transition: none;
   }
+}
+
+/* Keep the timeline search and match count grouped with the results. */
+body[data-interface="client"] .activity-results-tools .activity-search {
+  margin-block: 0;
+}
+body[data-interface="client"] .activity-results-tools .activity-count {
+  margin: 0.375rem 0 0;
+  text-align: start;
+}
+body[data-interface="client"] .activity-results-tools + .c6-history.c6-activity {
+  margin-block-start: 0.75rem;
+}
+
+/* Document status accents share the tones used on the review badges. */
+body[data-interface="client"] .local-doc-summary-card {
+  --document-accent: #2e4f84;
+  --document-tint: #f4f7fc;
+  background: linear-gradient(145deg, #fff, var(--document-tint));
+  border-block-start: 3px solid var(--document-accent);
+}
+body[data-interface="client"] .local-doc-summary-card.is-needed,
+body[data-interface="client"] .local-doc-record.is-needed {
+  --document-accent: #8c5a0b;
+  --document-tint: #fff8ea;
+}
+body[data-interface="client"] .local-doc-summary-card.is-review,
+body[data-interface="client"] .local-doc-record.is-review {
+  --document-accent: #315eab;
+  --document-tint: #edf3ff;
+}
+body[data-interface="client"] .local-doc-summary-card.is-approved,
+body[data-interface="client"] .local-doc-record.is-approved {
+  --document-accent: #28764b;
+  --document-tint: #eaf6ef;
+}
+body[data-interface="client"] .local-doc-summary-card[aria-pressed="true"] {
+  outline: 1px solid var(--document-accent);
+  outline-offset: -1px;
+}
+body[data-interface="client"] .local-doc-summary-card:focus-visible {
+  outline: 3px solid #6c92d0;
+  outline-offset: 3px;
+}
+body[data-interface="client"] .local-doc-summary-card > strong,
+body[data-interface="client"] .local-doc-summary-label {
+  color: var(--document-accent);
+}
+body[data-interface="client"] .local-doc-summary-label {
+  font-weight: 650;
+}
+body[data-interface="client"] .local-doc-result-range {
+  margin: 0 0 12px;
+  color: #526783;
+  font-size: 0.875rem;
+}
+body[data-interface="client"] .local-doc-records {
+  display: grid;
+  gap: 10px;
+}
+body[data-interface="client"] .local-doc-record {
+  min-width: 0;
+  padding: 14px 16px;
+  overflow-wrap: anywhere;
+  border: 1px solid #dfe7f3;
+  border-inline-start: 3px solid var(--document-accent, #a9bddb);
+  border-radius: 14px;
+  background: #fff;
+}
+body[data-interface="client"] .local-doc-record .local-doc-row-head,
+body[data-interface="client"] .local-doc-record .local-doc-file-actions {
+  flex-wrap: wrap;
+}
+
+/* Give pending reviews a visible cue and reserve the warning icon for client action. */
+body[data-interface="client"] .portal-hero .portal-next-step {
+  box-sizing: border-box;
+  width: 100%;
+  max-width: 31rem;
+  min-width: 0;
+  padding: clamp(16px, 2.5vw, 24px);
+  border: 1px solid #d8e2f1;
+  border-radius: 18px;
+  background: #fff;
+  box-shadow: 0 8px 24px #243e6410;
+}
+body[data-interface="client"] .portal-hero .portal-next-step.is-action {
+  border-color: #e8cc96;
+}
+body[data-interface="client"] .portal-hero .portal-next-step-heading {
+  display: grid;
+  grid-template-columns: auto minmax(0, 1fr);
+  align-items: start;
+  gap: 12px;
+}
+body[data-interface="client"] .portal-hero .portal-next-step-icon {
+  display: grid;
+  place-items: center;
+  inline-size: 44px;
+  block-size: 44px;
+  border-radius: 12px;
+  background: #fff2d9;
+  color: #815015;
+}
+body[data-interface="client"] .portal-hero .portal-next-step-icon svg {
+  display: block;
+  inline-size: 23px;
+  block-size: 23px;
+}
+body[data-interface="client"] .portal-hero .portal-next-step-category {
+  margin: 0 0 4px;
+  color: #815015;
+  font-size: .78rem;
+  font-weight: 700;
+}
+body[data-interface="client"] .portal-hero .portal-next-step h2 {
+  margin: 0;
+  color: #17283f;
+  font-size: clamp(1.125rem, 2vw, 1.5rem);
+  line-height: 1.25;
+  overflow-wrap: anywhere;
+}
+body[data-interface="client"] .portal-hero .portal-next-step-detail {
+  margin: 12px 0 16px;
+  color: #526783;
+  line-height: 1.5;
+}
+body[data-interface="client"] .portal-hero .r11-current-task.portal-next-step > button {
+  display: inline-flex;
+  width: auto;
+  min-width: 0;
+  max-width: 100%;
+  min-height: 44px;
+  align-items: center;
+  justify-content: center;
+  gap: 10px;
+  margin: 0;
+  padding: 9px 14px;
+  border: 1px solid #c6d6ee;
+  border-radius: 10px;
+  background: #edf3fc;
+  color: #254c86;
+  font-size: .9rem;
+  text-align: start;
+}
+body[data-interface="client"] .portal-hero .r11-current-task.portal-next-step > button:hover {
+  background: #dce8f9;
+}
+body[data-interface="client"] .portal-hero .r11-current-task.portal-next-step > button svg {
+  flex: none;
+  inline-size: 16px;
+  block-size: 16px;
+}
+
+/* Give the client pages one heading rhythm and a shared set of card surfaces. */
+body[data-interface="client"] .c6-shell {
+  --client-card-radius: 18px;
+  --client-card-space: clamp(14px, 3vw, 24px);
+  --client-section-gap: clamp(18px, 3.5vw, 32px);
+  --client-card-shadow: 0 6px 18px rgb(28 54 93 / 5%);
+}
+body[data-interface="client"]
+  .c6-shell
+  :is(.c6-page-title, .portal-detail-head) {
+  min-width: 0;
+  max-width: none;
+  margin: 0 0 var(--client-section-gap);
+  padding: var(--client-card-space);
+  border: 1px solid var(--client-line);
+  border-radius: var(--client-card-radius);
+  background: linear-gradient(130deg, #edf3fc, #fff 85%);
+}
+body[data-interface="client"]
+  .c6-shell
+  :is(.c6-page-title, .portal-detail-head)
+  h1 {
+  max-width: none;
+  margin: 2px 0 0 !important;
+  color: var(--client-ink);
+  font-size: clamp(1.6rem, 1.2rem + 1.75vw, 2.55rem) !important;
+  line-height: 1.12 !important;
+  letter-spacing: -0.035em;
+  overflow-wrap: anywhere;
+}
+body[data-interface="client"]
+  .c6-shell
+  :is(.c6-page-title, .portal-detail-head)
+  > p:not(.c6-overline, .portal-demo-label) {
+  max-width: 64ch;
+  margin: 8px 0 0;
+  color: #4f6481;
+  font-size: clamp(0.95rem, 0.9rem + 0.22vw, 1.05rem);
+  line-height: 1.55;
+  overflow-wrap: anywhere;
+}
+body[data-interface="client"] .c6-shell .c6-page-title > .c6-overline {
+  margin: 0 0 6px;
+  color: #3a5883;
+  font-size: 0.8rem;
+  font-weight: 700;
+}
+body[data-interface="client"]
+  .c6-shell
+  :is(.c6-page-title, .portal-detail-head)
+  > .c6-text-link {
+  padding-inline: 0;
+  margin: -6px 0 6px;
+  color: #2b528b;
+}
+body[data-interface="client"]
+  .c6-shell
+  :is(
+    .c6-support-new,
+    .portal-support-conversation,
+    .c6-profile-settings-card,
+    .portal-detail-grid > .integration-record,
+    .portal-provider-report > .integration-record,
+    .portal-provider-current,
+    .portal-provider-work,
+    .local-doc-progress
+  ) {
+  min-width: 0;
+  border: 1px solid var(--client-line);
+  border-radius: var(--client-card-radius);
+  background: #fff;
+  box-shadow: var(--client-card-shadow);
+  padding: var(--client-card-space);
+}
+body[data-interface="client"]
+  .c6-shell
+  :is(.c6-section-heading, .portal-support-conversation-header) {
+  align-items: center;
+  flex-wrap: wrap;
+  gap: 8px 14px;
+}
+body[data-interface="client"]
+  .c6-shell
+  :is(.c6-section-heading, .portal-support-conversation-header)
+  h2,
+body[data-interface="client"] .c6-shell .portal-support-conversation-header h3 {
+  margin: 0;
+  color: var(--client-ink);
+  overflow-wrap: anywhere;
+}
+body[data-interface="client"]
+  .c6-shell
+  :is(
+    .portal-provider-current,
+    .portal-provider-work,
+    .portal-provider-information
+  ) {
+  margin-block: var(--client-section-gap);
+}
+body[data-interface="client"]
+  .c6-shell
+  :is(
+    .portal-provider-current,
+    .portal-provider-work,
+    .portal-provider-information
+  )
+  > h2 {
+  margin-top: 0;
+}
+body[data-interface="client"] .c6-activity > article {
+  padding: 12px var(--client-card-space) 12px clamp(14px, 3vw, 24px);
+  margin-block: 0 8px;
+  border-inline-start: 2px solid #b3c7e5;
+  border-radius: 0 12px 12px 0;
+  background: #fff;
+  overflow-wrap: anywhere;
+}
+body[data-interface="client"] .c6-activity > article:last-child {
+  border-inline-start-color: #b3c7e5;
+}
+body[data-interface="client"] .c6-activity > article::before {
+  top: 17px;
+  left: -5px;
+  background: #4b70a9;
+}
+body[data-interface="client"] .c6-activity > article h3 {
+  margin-block: 4px;
+  color: var(--client-ink);
+}
+body[data-interface="client"] .recent-messages .portal-support-conversation {
+  margin-block: 12px;
+}
+body[data-interface="client"] .portal-support-conversation-header,
+body[data-interface="client"] .portal-support-message-header {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: baseline;
+  gap: 4px 12px;
+}
+body[data-interface="client"] .portal-support-conversation-header small {
+  padding: 4px 9px;
+  border-radius: 999px;
+  background: #eaf1fb;
+  color: #304e78;
+}
+body[data-interface="client"] .portal-support-thread {
+  display: grid;
+  gap: 8px;
+  padding: 0;
+  margin: 14px 0;
+  list-style: none;
+}
+body[data-interface="client"] .portal-support-thread > li {
+  padding: 10px 12px;
+  border: 1px solid var(--client-line);
+  border-radius: 11px;
+  background: #f7f9fd;
+  overflow-wrap: anywhere;
+}
+body[data-interface="client"] .portal-support-message-header {
+  color: var(--client-ink);
+  font-size: 0.875rem;
+}
+body[data-interface="client"] .portal-support-message-header > span {
+  color: var(--client-muted);
+  font-size: 0.8rem;
+}
+body[data-interface="client"] .portal-support-thread p {
+  margin: 4px 0 0;
+  white-space: pre-wrap;
+}
+body[data-interface="client"] .c6-support-new :is(input, select, textarea) {
+  min-width: 0;
+  font-size: 16px;
+}
+body[data-interface="client"]
+  .c6-shell
+  :is(
+    .portal-hero .portal-next-step,
+    .portal-overview-summary button,
+    .portal-home-access-card
+  ) {
+  border-radius: var(--client-card-radius);
+  box-shadow: var(--client-card-shadow);
+}
+body[data-interface="client"] .portal-overview-summary button:hover {
+  box-shadow: 0 10px 26px rgb(28 54 93 / 9%);
+}
+
+body[data-interface="client"] .portal-provider-work-more > summary {
+  display: inline-flex;
+  align-items: center;
+  justify-content: center;
+  min-height: 44px;
+  margin: 0 0 8px;
+  padding: 8px 14px;
+  border: 1px solid var(--client-line);
+  border-radius: 10px;
+  background: #edf3fc;
+  color: #254c86;
+  font-size: 0.9rem;
+  font-weight: 600;
+  cursor: pointer;
+  list-style: none;
+}
+body[data-interface="client"]
+  .portal-provider-work-more
+  > summary::-webkit-details-marker {
+  display: none;
+}
+body[data-interface="client"] .portal-provider-work-more > summary:hover {
+  background: #dce8f9;
+}
+body[data-interface="client"]
+  .portal-provider-work-more
+  > summary:focus-visible {
+  outline: 3px solid #355ed3;
+  outline-offset: 2px;
+}
+body[data-interface="client"]
+  .portal-provider-work-more:not([open])
+  > summary
+  > :last-child,
+body[data-interface="client"]
+  .portal-provider-work-more[open]
+  > summary
+  > :first-child {
+  display: none;
 }

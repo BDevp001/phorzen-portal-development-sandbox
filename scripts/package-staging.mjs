@@ -1,8 +1,9 @@
+import { fileURLToPath } from "node:url";
 import { resolve, dirname } from "node:path";
 import { mkdirSync } from "node:fs";
 import { execFileSync } from "node:child_process";
 import { buildArtifact, verifyArtifact } from "../staging/package-artifact.mjs";
-const root = resolve(new URL("..", import.meta.url).pathname);
+const root = fileURLToPath(new URL("..", import.meta.url));
 const destination = process.argv[2];
 if (!destination || process.argv.length !== 3)
   throw Error("Supply exactly one NEW external artifact directory");

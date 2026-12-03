@@ -21,7 +21,7 @@ The copy deliberately excludes `.git` history, `node_modules` (install with `npm
    PHORZEN_DB_PASSWORD=your-local-root-password
    ```
 
-   You can set `PHORZEN_ENV_FILE` to another external env file. Do not put a password in this project.
+   The root `local-db.config.json` sets the env file path relative to `%LOCALAPPDATA%`. Use `PHORZEN_ENV_FILE` to override it with another external file.
 
 ## Run
 
@@ -38,3 +38,19 @@ Open `http://127.0.0.1:58579` (the default stays the same each run). Sign in wit
 Use an existing local portal schema. This source checkout includes synthetic seeds and local policies. Keep any separate schema export outside the checkout. The project uses a local synthetic sign-in and document adapter and does not restore or migrate your database automatically.
 
 All records this project adds are synthetic. Keep local PostgreSQL bound to loopback; do not use this project with hosted or real client data.
+
+## Hosted TEST
+
+`npm run vercel-build` packages the portal UI and checks the hosted API source.
+The Git build uses a disabled hosted target until the owner approves a release
+for the verified TEST origin. Use `scripts/package-hosted-release.mjs` with the
+owner-reviewed attestation for that exact commit. Keep server settings in the
+TEST hosting environment: `PORTAL_DATABASE_URL`,
+`PORTAL_SUPABASE_PUBLISHABLE_KEY`, and `PORTAL_SUPABASE_SERVER_SECRET`.
+
+The hosted portal signs in through Supabase Auth. A designated synthetic user
+must already exist in the TEST project and have a server-managed actor and
+practice binding. The local demo identities cannot sign in to hosted TEST.
+The current portal has no public registration route. Database and storage
+checks use the TEST schema, tenant policies, and the private
+`portal-staging-private` bucket.

@@ -154,7 +154,8 @@ export function historyPage(m, ui, options = {}) {
     : "";
   const selectedLabel =
       filters.find((item) => item[0] === filter)?.[1] ?? "All updates",
-    searchHtml = `<label class="portal-list-search activity-search"><svg viewBox="0 0 24 24" aria-hidden="true"><circle cx="10.8" cy="10.8" r="6.8"></circle><path d="m16 16 5 5"></path></svg><input type="search" data-activity-search aria-label="Search ${esc(selectedLabel.toLowerCase())}" placeholder="Search ${esc(selectedLabel.toLowerCase())}" value="${esc(options.search ?? "")}"></label>`,
+    matchCount = `${matching.length} ${query ? (matching.length === 1 ? "match" : "matches") : matching.length === 1 ? "update" : "updates"}`,
+    searchHtml = `<label class="portal-list-search activity-search"><svg viewBox="0 0 24 24" aria-hidden="true"><circle cx="10.8" cy="10.8" r="6.8"></circle><path d="m16 16 5 5"></path></svg><input type="search" data-activity-search autocomplete="off" aria-controls="client-activity-results" aria-label="Search ${esc(selectedLabel.toLowerCase())}" placeholder="Search ${esc(selectedLabel.toLowerCase())}" value="${esc(options.search ?? "")}"></label>`,
     emptyTitle = query
       ? `No ${esc(selectedLabel.toLowerCase())} match your search.`
       : filter === "all"
@@ -165,7 +166,7 @@ export function historyPage(m, ui, options = {}) {
       : filter === "all"
         ? "Recorded database updates will appear here."
         : "Choose another filter to see other recent updates.";
-  return `<div class="c6-page-title"><p class="c6-overline">Your journey</p><h1>Your timeline.</h1><p>${database ? "Recent updates from your database, newest first. Each update is tied to its related provider or enrollment." : "Saved changes and completed steps. Each enrollment keeps its own outcome."}</p></div>${filtersHtml}${searchHtml}<section class="c6-history c6-activity">${visible.map((e) => `<article><time>${esc(ui.date(e.at))}${e.displayContext?.actorName ? " · " + esc(e.displayContext.actorName) : ""}</time><h3>${esc(e.summary)}</h3><p>${esc(updateContext(e, m))}</p>${e.clientDetails ? `<p>${esc(e.clientDetails)}</p>` : ""}${e.reference ? `<div class="c6-reference"><span>Recorded reference <strong>${esc(e.reference)}</strong></span></div>` : ""}</article>`).join("") || `<div class="c6-empty"><h2>${emptyTitle}</h2><p>${emptyDescription}</p></div>`}</section>${database ? `<p class="activity-count">${matching.length ? `Showing ${Math.min(page * pageSize + 1, matching.length)}–${Math.min((page + 1) * pageSize, matching.length)} of ${matching.length} updates` : "0 updates"}</p>${pagination}` : `<section class="c6-history-links"><h2>Payer follow-up histories</h2>${m.applications.map((a) => ui.link(`${esc(a.payer)} · ${esc(a.provider)} →`, "application", a.id, "c6-history-link")).join("")}</section>`}`;
+  return `<div class="c6-page-title"><p class="c6-overline">Your journey</p><h1>Your timeline</h1><p>${database ? "Recent updates from your database, newest first. Each update is tied to its related provider or enrollment." : "Saved changes and completed steps. Each enrollment keeps its own outcome."}</p></div>${filtersHtml}<div class="activity-results-tools">${searchHtml}<p class="activity-count" role="status">${matchCount}</p></div><section id="client-activity-results" class="c6-history c6-activity">${visible.map((e) => `<article><time>${esc(ui.date(e.at))}${e.displayContext?.actorName ? " · " + esc(e.displayContext.actorName) : ""}</time><h3>${esc(e.summary)}</h3><p>${esc(updateContext(e, m))}</p>${e.clientDetails ? `<p>${esc(e.clientDetails)}</p>` : ""}${e.reference ? `<div class="c6-reference"><span>Recorded reference <strong>${esc(e.reference)}</strong></span></div>` : ""}</article>`).join("") || `<div class="c6-empty"><h2>${emptyTitle}</h2><p>${emptyDescription}</p></div>`}</section>${database ? `${pagination}` : `<section class="c6-history-links"><h2>Payer follow-up histories</h2>${m.applications.map((a) => ui.link(`${esc(a.payer)} · ${esc(a.provider)} →`, "application", a.id, "c6-history-link")).join("")}</section>`}`;
 }
 export function updatesSheet(m, ui) {
   const needs = m.requirements.filter(
@@ -190,9 +191,7 @@ export function notificationsPopover(m, ui) {
     html: `<section id="c6-notification-popover" class="c6-notification-popover" aria-label="Notifications" ${
       ui.open ? "" : "hidden"
     }><header class="c6-notification-popover-header"><h2>Notifications <span>${
-      unread
-        ? `${unread} new`
-        : "0 new"
+      unread ? `${unread} new` : "0 new"
     }</span></h2>${
       unread
         ? '<button type="button" class="c6-text-link" data-action="mark-all-notifications-read">Mark all as read</button>'
@@ -225,7 +224,7 @@ export function supportPage(m, ui, draft = {}, requestDraft = {}) {
   const threadList = m.threads
     .map(
       (t) =>
-        `<article><h3>${esc(t.subject)}</h3><small>${esc({ "waiting-on-team": "Your team’s turn", "waiting-on-client": "Waiting for your reply", resolved: "Closed" }[t.status] ?? t.status)}</small><p class="c6-footnote">${esc(t.category ?? "General question")}</p>${t.messages.map((v) => `<p><strong>${esc(v.actorName)}</strong> · ${esc(ui.date(v.at))}</p><p>${esc(v.text)}</p>`).join("")}${m.databaseRecords && !["resolved"].includes(t.status) ? `<form id="local-support-form" class="portal-form portal-inline-support" data-ticket-id="${esc(t.id)}"><label for="local-support-comment">Your reply</label><textarea id="local-support-comment" name="comment" required maxlength="2000" rows="4" placeholder="Write a message…">${esc(draft.ticketId === t.id ? draft.comment ?? "" : "")}</textarea><p id="local-support-error" role="alert"></p><p class="c6-footnote">Saved to the practice conversation. No email or external message is sent.</p><button class="c6-primary" type="submit">Save reply ${ui.icon("arrow")}</button></form>` : ""}${m.actions
+        `<article class="portal-support-conversation"><div class="portal-support-conversation-header"><h3>${esc(t.subject)}</h3><small>${esc({ "waiting-on-team": "Your team’s turn", "waiting-on-client": "Waiting for your reply", resolved: "Closed" }[t.status] ?? t.status)}</small></div><p class="c6-footnote">${esc(t.category ?? "General question")}</p>${t.messages.length ? `<ol class="portal-support-thread">${t.messages.map((message) => `<li><div class="portal-support-message-header"><strong>${esc(message.actorName)}</strong><span>${esc(ui.date(message.at))}</span></div><p>${esc(message.text)}</p></li>`).join("")}</ol>` : ""}${m.databaseRecords && !["resolved"].includes(t.status) ? `<form id="local-support-form" class="portal-form portal-inline-support" data-ticket-id="${esc(t.id)}"><label for="local-support-comment">Your reply</label><textarea id="local-support-comment" name="comment" required maxlength="2000" rows="4" placeholder="Write a message…">${esc(draft.ticketId === t.id ? (draft.comment ?? "") : "")}</textarea><p id="local-support-error" role="alert"></p><p class="c6-footnote">Saved to the practice conversation. No email or external message is sent.</p><button class="c6-primary" type="submit">Save reply ${ui.icon("arrow")}</button></form>` : ""}${m.actions
           .filter((a) => a.threadId === t.id)
           .map((a) => ui.button(esc(a.label), "action", a.id, "c6-text-link"))
           .join("")}</article>`,
@@ -235,7 +234,7 @@ export function supportPage(m, ui, draft = {}, requestDraft = {}) {
   const createTicket = m.databaseRecords
     ? `<section class="c6-profile c6-support-new"><h2>Start a support request</h2><p>Choose a topic and tell your practice team what you need.</p><form id="local-create-support-form" class="portal-form"><label for="new-support-category">Topic</label><select id="new-support-category" name="category" required><option value="general" ${!requestDraft.category || requestDraft.category === "general" ? "selected" : ""}>General question</option><option value="documents" ${requestDraft.category === "documents" ? "selected" : ""}>Document request</option><option value="enrollment" ${requestDraft.category === "enrollment" ? "selected" : ""}>Payer enrollment</option><option value="practice" ${requestDraft.category === "practice" ? "selected" : ""}>Practice details</option></select><label for="new-support-subject">Subject</label><input id="new-support-subject" name="subject" maxlength="160" required placeholder="Briefly describe your question" value="${esc(requestDraft.subject ?? "")}"><label for="new-support-description">Message</label><textarea id="new-support-description" name="description" rows="4" maxlength="4000" required placeholder="Share the details your team needs…">${esc(requestDraft.description ?? "")}</textarea><p id="new-support-error" role="alert"></p><p class="c6-footnote">Saved in your practice conversation. No email or external message is sent.</p><button class="c6-primary" type="submit">Send support request ${ui.icon("arrow")}</button></form></section>`
     : "";
-  return `<div class="c6-page-title"><p class="c6-overline">Support</p><h1>Talk to ${esc(owner)}.</h1><p>A question about your file? Start here.</p></div><div class="c6-specialist"><span class="c6-avatar c6-maya" aria-hidden="true">${
+  return `<header class="c6-page-title"><p class="c6-overline">Your practice</p><h1>Support</h1><p>Ask your credentialing team a question or follow up on an existing request.</p></header><div class="c6-specialist"><span class="c6-avatar c6-maya" aria-hidden="true">${
     m.databaseRecords
       ? "M"
       : m.practice.ownerName

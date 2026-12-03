@@ -1,0 +1,24 @@
+{
+  "appDataEnvFile": "Phorzen/.env",
+  "examples": {
+    "localPostgres": {
+      "placeValuesIn": "%LOCALAPPDATA%/Phorzen/.env",
+      "variables": {
+        "PHORZEN_DB_HOST": "127.0.0.1",
+        "PHORZEN_DB_PORT": "5432",
+        "PHORZEN_DB_NAME": "phorzen_portal_local",
+        "PHORZEN_DB_USER": "root",
+        "PHORZEN_DB_PASSWORD": "<local PostgreSQL password>"
+      }
+    },
+    "supabaseTest": {
+      "placeValuesIn": "Vercel project settings > Environment Variables",
+      "variables": {
+        "PORTAL_DATABASE_URL": "postgresql://<db-user>:<url-encoded-password>@<test-pooler-host>:<pooler-port>/postgres",
+        "PORTAL_SUPABASE_PUBLISHABLE_KEY": "<Supabase TEST publishable key>",
+        "PORTAL_SUPABASE_SERVER_SECRET": "<Supabase TEST server secret>"
+      },
+      "note": "Used by the hosted backend. npm run dev uses local PostgreSQL."
+    }
+  }
+}

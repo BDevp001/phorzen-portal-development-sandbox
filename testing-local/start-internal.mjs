@@ -2,12 +2,13 @@
 // synthetic-only server, local PostgreSQL adapters, and the shared API deployment.
 import { resolve } from "node:path";
 import process from "node:process";
+import localDbConfig from "../local-db.config.json" with { type: "json" };
 const envFile =
   process.env.PHORZEN_ENV_FILE ??
   (process.env.LOCALAPPDATA
-    ? resolve(process.env.LOCALAPPDATA, "Phorzen", ".env")
+    ? resolve(process.env.LOCALAPPDATA, localDbConfig.appDataEnvFile)
     : undefined);
-// Read local DB credentials from AppData; never place them in this project.
+// The root config points to the credentials stored outside this checkout.
 if (envFile) {
   try {
     process.loadEnvFile(envFile);

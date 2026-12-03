@@ -97,6 +97,7 @@ const state = {
   activityPage: 0,
   activityFilter: "all",
   activitySearch: "",
+  expandedProviderWorkId: null,
   applicationPages: { all: 0, sent: 0, confirmed: 0, effective: 0 },
   internalQueueSearch: "",
   internalQueuePage: 0,
@@ -542,6 +543,7 @@ function clearClient() {
   state.activityPage = 0;
   state.activityFilter = "all";
   state.activitySearch = "";
+  state.expandedProviderWorkId = null;
   state.applicationPages = { all: 0, sent: 0, confirmed: 0, effective: 0 };
   clientCache.clear();
   clearTimeout(expiryTimer);
@@ -567,7 +569,31 @@ function login(message = "") {
   state.feedback?.dispose();
   state.feedback = null;
   document.querySelector("body > .mobile-nav")?.remove();
-  app.innerHTML = `<main id="main" tabindex="-1"><section class="integration-login"><p class="c6-overline">Phorzen</p><h1>Sign in to your portal</h1><p>Enter your email and password to continue.</p>${message ? `<p class="integration-error" role="alert">${esc(message)}</p>` : ""}<form id="sign-in" class="portal-form"><label for="email">Email</label><input id="email" name="email" type="email" autocomplete="username" required><label for="password">Password</label><input id="password" name="password" type="password" autocomplete="current-password" required><button class="c6-primary" type="submit" ${state.health?.ready ? "" : "disabled"}>Sign in ${icon("arrow")}</button><p id="sign-in-error" role="alert"></p></form><div class="integration-health">${loginHealth()}</div></section></main>`;
+  app.innerHTML = `
+    <main id="main" class="portal-login-page" tabindex="-1">
+      <section class="integration-login" aria-labelledby="portal-login-title">
+        <header class="portal-login-header">
+          <img class="portal-login-logo" src="/assets/phorzen-logo.png" alt="Phorzen">
+          <h1 id="portal-login-title">Sign in to your portal</h1>
+        </header>
+        <div class="portal-login-content">
+          ${message ? `<p class="integration-error" role="alert">${esc(message)}</p>` : ""}
+          <form id="sign-in" class="portal-form">
+            <div class="portal-login-field">
+              <label for="email">Email address</label>
+              <input id="email" name="email" type="email" autocomplete="username" required>
+            </div>
+            <div class="portal-login-field">
+              <label for="password">Password</label>
+              <input id="password" name="password" type="password" autocomplete="current-password" required>
+            </div>
+            <button class="c6-primary" type="submit" ${state.health?.ready ? "" : "disabled"}>Sign in ${icon("arrow")}</button>
+            <p id="sign-in-error" role="alert"></p>
+          </form>
+          <div class="integration-health" role="status">${loginHealth()}</div>
+        </div>
+      </section>
+    </main>`;
 }
 function clientUnavailable(error) {
   document.querySelector("body > .mobile-nav")?.remove();
@@ -707,7 +733,7 @@ function clientApplicationsPage(m, filter) {
     page = Math.min(state.applicationPages[key] ?? 0, maxPage),
     visible = matching.slice(page * pageSize, (page + 1) * pageSize);
   state.applicationPages[key] = page;
-  return `<h1>${filter ? esc(milestoneLabels[filter]) + " enrollments" : "Applications"}</h1>${filter ? `<p>${matching.length} matching enrollment(s) · ${esc(milestoneLabels[filter])}</p>` : ""}${applicationRows(visible, filter)}${pageControls("client-application-page", filter ? milestoneLabels[filter] : "Application", page, matching.length, key)}`;
+  return `<header class="c6-page-title"><p class="c6-overline">Payer enrollments</p><h1>${filter ? esc(milestoneLabels[filter]) + " enrollments" : "Applications"}</h1><p>${matching.length} ${matching.length === 1 ? "enrollment" : "enrollments"}</p></header>${applicationRows(visible, filter)}${pageControls("client-application-page", filter ? milestoneLabels[filter] : "Application", page, matching.length, key)}`;
 }
 function filteredProviders(m) {
   const query = state.providerSearch.trim().toLocaleLowerCase();
@@ -828,16 +854,33 @@ function home(m) {
     ? (m.requirements.find((r) => r.id === task.requirementId)?.title ??
       "Requested document")
     : progress?.needsAction
-      ? `${progress.needsAction} document${progress.needsAction === 1 ? "" : "s"} need your attention`
+      ? `${progress.needsAction} document${progress.needsAction === 1 ? " needs" : "s need"} your attention`
       : progress?.awaitingReview
-        ? `${progress.awaitingReview} document${progress.awaitingReview === 1 ? " is" : "s are"} awaiting review`
+        ? `${progress.awaitingReview} document${progress.awaitingReview === 1 ? "" : "s"} awaiting review`
         : "Your team is handling the next step";
+  const needsAttention = Boolean(task || progress?.needsAction);
+  const underReview = !needsAttention && Boolean(progress?.awaitingReview);
+  const category = needsAttention
+    ? "Action required"
+    : underReview
+      ? "Document review"
+      : "Your next step";
   const nextAction = task
     ? button("Review document request " + icon("arrow"), "action", task.id)
     : progress?.needsAction
-      ? link("Review documents " + icon("arrow"), "documents")
-      : progress?.awaitingReview
-        ? link("View uploaded documents " + icon("arrow"), "documents")
+      ? button(
+          "Review required documents " + icon("arrow"),
+          "local-doc-summary",
+          "action",
+          "c6-primary",
+        )
+      : underReview
+        ? button(
+            "View review status " + icon("arrow"),
+            "local-doc-summary",
+            "review",
+            "c6-primary",
+          )
         : link("View your applications " + icon("arrow"), "applications");
   const note = progress
     ? `${progress.approved} approved · ${progress.needsAction} need documents · ${progress.awaitingReview} awaiting review`
@@ -881,12 +924,32 @@ function home(m) {
         </div>
       </section>
       <section class="r12-instant-actions" aria-label="Current action">
-        <div class="r11-current-task">
-          <p class="c6-state-label">${progress?.needsAction ? "Your next step" : progress?.awaitingReview ? "Awaiting review" : "Your next step"}</p>
-          <h2>${esc(nextTitle)}</h2>
-          ${nextAction}
-          <p class="c6-footnote">${esc(note)}</p>
-        </div>
+        ${
+          needsAttention || underReview
+            ? `
+          <div class="r11-current-task portal-next-step${needsAttention ? " is-action" : ""}">
+            <div class="portal-next-step-heading">
+              <span class="portal-next-step-icon" aria-hidden="true">
+                <svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.75" stroke-linecap="round" stroke-linejoin="round">
+                  ${needsAttention ? '<path d="M10.3 4.8a2 2 0 0 1 3.4 0l7.3 12.6a2 2 0 0 1-1.7 3H4.7a2 2 0 0 1-1.7-3zM12 9v4m0 3.5v.1"/>' : '<circle cx="12" cy="12" r="8.5"/><path d="M12 7.5v5l3 1.8"/>'}
+                </svg>
+              </span>
+              <div>
+                <p class="portal-next-step-category">${category}</p>
+                <h2>${esc(nextTitle)}</h2>
+              </div>
+            </div>
+            <p class="portal-next-step-detail">${underReview ? "Your team is reviewing your uploads. You’re all set for now." : esc(note)}</p>
+            ${nextAction}
+          </div>`
+            : `
+          <div class="r11-current-task">
+            <p class="c6-state-label">${category}</p>
+            <h2>${esc(nextTitle)}</h2>
+            ${nextAction}
+            <p class="c6-footnote">${esc(note)}</p>
+          </div>`
+        }
       </section>
     </div>
     <section class="portal-home-access" aria-label="Portal access requests">
@@ -960,91 +1023,163 @@ function applicationRows(applications, filter) {
 
   return `
     <div class="integration-list portal-payer-list">
-      ${rows.join("") || "<p>No applications in this scope.</p>"}
+      ${rows.join("") || '<div class="c6-empty"><p>No applications in this scope.</p></div>'}
     </div>`;
 }
 function documents(m) {
   if (!m.databaseRecords) return requestsPage(m, clientUi);
-  const all = state.clientData?.documents ?? [],
-    approved = (d) => String(d.status).toLowerCase() === "approved",
-    needs = (d) =>
-      !!d.required &&
-      !approved(d) &&
-      (String(d.status).toLowerCase() === "action required" ||
-        String(d.status).toLowerCase() === "needs update" ||
-        !d.hasFile),
-    awaiting = (d) =>
-      !!d.hasFile && String(d.status).toLowerCase().includes("pending");
-  const required = all.filter(needs),
-    providerCount = new Set(required.map((d) => d.providerId).filter(Boolean))
-      .size,
-    sortedRecords = [...all].sort((a, b) =>
-      String(b.updatedAt ?? "").localeCompare(String(a.updatedAt ?? "")),
-    );
-  const summaryCard = (label, count, detail, section, filter = "all") =>
-    `<button type="button" class="local-doc-summary-card" data-action="local-doc-summary" data-section="${section}" data-filter="${filter}" aria-label="${label}: ${count}. Go to ${section === "local-doc-required" ? "required documents" : "document history"}"><span>${label}</span><strong>${count}</strong><small>${detail}</small></button>`;
-  const search = state.localDocumentSearch.trim().toLocaleLowerCase(),
-    filtered = sortedRecords.filter((d) => {
-      const status = needs(d)
-        ? "action"
-        : awaiting(d)
-          ? "review"
-          : approved(d)
-            ? "approved"
-            : d.hasFile
-              ? "received"
-              : "other";
-      return (
-        (state.localDocumentFilter === "all" ||
-          state.localDocumentFilter === status) &&
-        (!search ||
-          `${d.name} ${d.provider ?? ""} ${d.status}`
-            .toLocaleLowerCase()
-            .includes(search))
-      );
-    });
-  const pageSize = 3,
-    pages = Math.ceil(filtered.length / pageSize),
-    page = Math.min(state.localDocumentPage, Math.max(0, pages - 1)),
-    history = filtered.slice(page * pageSize, (page + 1) * pageSize);
-  state.localDocumentPage = page;
-  const statusLabel = (d) =>
-    needs(d)
-      ? "Action required"
-      : awaiting(d)
-        ? "Awaiting review"
-        : approved(d)
-          ? "Approved"
-          : d.hasFile
-            ? "Received"
-            : d.status;
-  const group = (rows) => {
-    const map = new Map();
-    for (const d of rows) {
-      const key = d.providerId ?? "practice";
-      if (!map.has(key))
-        map.set(key, { name: d.provider ?? "Practice-wide", rows: [] });
-      map.get(key).rows.push(d);
-    }
-    return [...map.values()];
+
+  const all = state.clientData?.documents ?? [];
+  const statuses = {
+    action: {
+      label: "Needs action",
+      tone: "needed",
+      detail: "Upload or update requested",
+    },
+    review: {
+      label: "Awaiting review",
+      tone: "review",
+      detail: "Your team is reviewing the file",
+    },
+    approved: {
+      label: "Approved",
+      tone: "approved",
+      detail: "Verified by your team",
+    },
+    received: { label: "Received", tone: "received" },
+    all: {
+      label: "All documents",
+      tone: "received",
+      detail: "View every status",
+    },
   };
-  const requiredGroups = group(required)
-    .map(
-      (g) =>
-        `<section class="local-doc-provider"><div><h3>${esc(g.name)}</h3><span>${g.rows.length} required document${g.rows.length === 1 ? "" : "s"}</span></div>${g.rows.map((d) => `<article class="local-doc-row"><span class="local-doc-status is-needed">Action required</span><strong>${esc(d.name)}</strong><p>${esc(d.note ?? "Required synthetic document · no file attached")}</p>${d.providerId ? `<button type="button" class="c6-primary" data-action="local-add-document" data-id="${esc(d.providerId)}" data-document-id="${esc(d.id)}">Upload this document ${icon("arrow")}</button>` : '<p class="c6-footnote">This record needs a provider link before upload.</p>'}</article>`).join("")}</section>`,
+  function statusFor(doc) {
+    const status = String(doc.status ?? "")
+      .trim()
+      .toLowerCase();
+    if (status === "approved") return "approved";
+    if (
+      doc.required &&
+      (!doc.hasFile || ["action required", "needs update"].includes(status))
+    ) {
+      return "action";
+    }
+    if (
+      doc.hasFile &&
+      (status.includes("pending") || status === "awaiting review")
     )
+      return "review";
+    return doc.hasFile ? "received" : "other";
+  }
+
+  const filter = state.localDocumentFilter;
+  const search = state.localDocumentSearch.trim().toLocaleLowerCase();
+  const categories = all.map((doc) => ({ doc, status: statusFor(doc) }));
+  const filtered = categories
+    .filter(({ doc, status }) => {
+      const words = `${doc.name} ${doc.provider ?? ""} ${doc.status ?? ""} ${statuses[status]?.label ?? ""}`;
+      return (
+        (filter === "all" || filter === status) &&
+        (!search || words.toLocaleLowerCase().includes(search))
+      );
+    })
+    .sort((a, b) =>
+      String(b.doc.updatedAt ?? "").localeCompare(
+        String(a.doc.updatedAt ?? ""),
+      ),
+    );
+
+  const pageSize = 10;
+  const pages = Math.ceil(filtered.length / pageSize);
+  const page = Math.min(state.localDocumentPage, Math.max(0, pages - 1));
+  const start = page * pageSize;
+  state.localDocumentPage = page;
+  const range = filtered.length
+    ? `Showing ${start + 1}–${Math.min(start + pageSize, filtered.length)} of ${filtered.length} documents`
+    : "0 documents";
+
+  const cards = ["action", "review", "approved", "all"]
+    .map((key) => {
+      const { label, detail, tone } = statuses[key];
+      const count =
+        key === "all"
+          ? all.length
+          : categories.filter(({ status }) => status === key).length;
+      return `<button type="button" class="local-doc-summary-card is-${tone}" data-action="local-doc-summary" data-filter="${key}" aria-pressed="${filter === key}" aria-controls="local-doc-history">
+      <span class="local-doc-summary-label">${label}</span>
+      <strong>${count}</strong><small>${detail}</small>
+    </button>`;
+    })
     .join("");
-  const historyRows = group(history)
-    .map(
-      (g) =>
-        `<section class="local-doc-provider"><div><h3>${esc(g.name)}</h3><span>${g.rows.length} record${g.rows.length === 1 ? "" : "s"}</span></div>${g.rows.map((d) => `<article class="local-doc-row"><div class="local-doc-row-head"><strong>${esc(d.name)}</strong><span class="local-doc-status ${needs(d) ? "is-needed" : awaiting(d) ? "is-review" : approved(d) ? "is-approved" : "is-received"}">${esc(statusLabel(d))}</span></div><p>${d.required ? "Required" : "Optional"} · ${d.hasFile ? "Synthetic text file attached" : "No file attached"}</p>${d.comment ? `<p class="local-doc-note">Upload comment: ${esc(d.comment)}</p>` : ""}<small>Updated ${esc(date(d.updatedAt))}</small>${d.hasFile ? `<div class="local-doc-file-actions"><a class="c6-text-link" href="/api/client-data/documents/${encodeURIComponent(d.id)}" target="_blank" rel="noopener noreferrer">View saved file</a>${d.required && (approved(d) || awaiting(d)) ? `<button type="button" class="c6-text-link" data-action="local-replace-document" data-id="${esc(d.providerId)}" data-document-id="${esc(d.id)}">Replace document</button>` : ""}</div>` : ""}</article>`).join("")}</section>`,
-    )
+
+  const rows = filtered
+    .slice(start, start + pageSize)
+    .map(({ doc, status }) => {
+      const appearance = statuses[status] ?? {
+        label: doc.status || "No status",
+        tone: "received",
+      };
+      const upload =
+        status === "action" && doc.providerId
+          ? `<button type="button" class="c6-primary" data-action="local-add-document" data-id="${esc(doc.providerId)}" data-document-id="${esc(doc.id)}">Upload document ${icon("arrow")}</button>`
+          : "";
+      const saved = doc.hasFile
+        ? `<a class="c6-text-link" href="/api/client-data/documents/${encodeURIComponent(doc.id)}" target="_blank" rel="noopener noreferrer">View saved file</a>`
+        : "";
+      const replace =
+        doc.hasFile && doc.required && ["approved", "review"].includes(status)
+          ? `<button type="button" class="c6-text-link" data-action="local-replace-document" data-id="${esc(doc.providerId)}" data-document-id="${esc(doc.id)}">Replace document</button>`
+          : "";
+      return `<article class="local-doc-row local-doc-record is-${appearance.tone}">
+      <div class="local-doc-row-head">
+        <strong>${esc(doc.name)}</strong>
+        <span class="local-doc-status is-${appearance.tone}">${esc(appearance.label)}</span>
+      </div>
+      <p>${esc(doc.provider ?? "Practice-wide")} · ${doc.required ? "Required" : "Optional"} · ${doc.hasFile ? "File saved" : "No file attached"}</p>
+      ${status === "action" && doc.note ? `<p>${esc(doc.note)}</p>` : ""}
+      ${doc.comment ? `<p class="local-doc-note">Upload comment: ${esc(doc.comment)}</p>` : ""}
+      ${doc.updatedAt ? `<small>Updated ${esc(date(doc.updatedAt))}</small>` : ""}
+      ${upload || saved || replace ? `<div class="local-doc-file-actions">${upload}${saved}${replace}</div>` : ""}
+      ${status === "action" && !doc.providerId ? '<p class="c6-footnote">This request needs a provider link before upload.</p>' : ""}
+    </article>`;
+    })
     .join("");
-  const paging =
+
+  const pagination =
     pages > 1
-      ? `<nav class="portal-pagination local-doc-pagination" aria-label="Document history pages"><button type="button" data-action="local-doc-history-page" data-id="previous" ${page === 0 ? "disabled" : ""}>Previous</button><span>Showing ${page * pageSize + 1}–${Math.min((page + 1) * pageSize, filtered.length)} of ${filtered.length}</span><button type="button" data-action="local-doc-history-page" data-id="next" ${page >= pages - 1 ? "disabled" : ""}>Next</button></nav>`
-      : `<p class="local-doc-pagination-label">${filtered.length} record${filtered.length === 1 ? "" : "s"}</p>`;
-  return `<div class="c6-page-title"><p class="c6-overline">Your file</p><h1>Documents</h1><p>Required documents, saved files, and review status for ${esc(m.practice.name)}.</p></div><section class="local-doc-summary" aria-label="Document status summary">${summaryCard("Needs action", required.length, `${providerCount} provider${providerCount === 1 ? "" : "s"} need documents`, "local-doc-required", "action")}${summaryCard("Awaiting review", all.filter(awaiting).length, "Saved file · review pending", "local-doc-history", "review")}${summaryCard("Approved", all.filter(approved).length, "Verified records", "local-doc-history", "approved")}${summaryCard("Total records", all.length, "All records", "local-doc-history", "all")}</section><div class="local-doc-progress"><div><span>Document checks verified</span><strong>${m.checks.approved} of ${m.checks.total}</strong></div><progress value="${m.checks.approved}" max="${Math.max(1, m.checks.total)}" aria-label="${m.checks.approved} of ${m.checks.total} document checks verified"></progress></div><nav class="local-doc-jumps" aria-label="Document sections">${button(`Needs your documents · ${required.length}`, "scroll-to-section", "local-doc-required", "c6-text-link")}${button(`Document history · ${all.length}`, "scroll-to-section", "local-doc-history", "c6-text-link")}</nav><section id="local-doc-required" class="local-doc-required"><div class="c6-section-heading"><div><h2>Needs your documents</h2><span>${required.length} required · ${providerCount} providers</span></div>${button("Upload another document", "local-add-document", "", "c6-text-link")}</div>${requiredGroups || '<div class="c6-empty"><h3>No required uploads right now.</h3><p>New requests from your team will appear here.</p></div>'}</section><section id="local-doc-history" class="local-doc-history"><div class="c6-section-heading"><div><h2>Document history</h2><span>Sorted by most recently updated</span></div></div><div class="portal-list-tools"><label class="portal-list-search"><svg viewBox="0 0 24 24" aria-hidden="true"><circle cx="10.8" cy="10.8" r="6.8"></circle><path d="m16 16 5 5"></path></svg><input type="search" data-local-doc-search aria-label="Search document history" placeholder="Search document or provider" value="${esc(state.localDocumentSearch)}"></label><label class="portal-provider-filter"><span>Filter status</span><select data-local-doc-filter aria-label="Filter document history"><option value="all" ${state.localDocumentFilter === "all" ? "selected" : ""}>All statuses</option><option value="action" ${state.localDocumentFilter === "action" ? "selected" : ""}>Action required</option><option value="review" ${state.localDocumentFilter === "review" ? "selected" : ""}>Awaiting review</option><option value="approved" ${state.localDocumentFilter === "approved" ? "selected" : ""}>Approved</option><option value="received" ${state.localDocumentFilter === "received" ? "selected" : ""}>Received</option></select></label></div>${historyRows || '<div class="c6-empty"><p>No documents match this filter.</p></div>'}${paging}</section>`;
+      ? `<nav class="portal-pagination local-doc-pagination" aria-label="Document pages">
+      <button type="button" data-action="local-doc-history-page" data-id="previous" ${page === 0 ? "disabled" : ""}>Previous</button>
+      <span>Page ${page + 1} of ${pages}</span>
+      <button type="button" data-action="local-doc-history-page" data-id="next" ${page === pages - 1 ? "disabled" : ""}>Next</button>
+    </nav>`
+      : "";
+
+  return `<div class="c6-page-title">
+    <p class="c6-overline">Your file</p><h1>Documents</h1>
+    <p>Required documents, saved files, and review status for ${esc(m.practice.name)}.</p>
+  </div>
+  <section class="local-doc-summary" aria-label="Filter documents by status">${cards}</section>
+  <div class="local-doc-progress">
+    <div><span>Document checks verified</span><strong>${m.checks.approved} of ${m.checks.total}</strong></div>
+    <progress value="${m.checks.approved}" max="${Math.max(1, m.checks.total)}" aria-label="${m.checks.approved} of ${m.checks.total} document checks verified"></progress>
+  </div>
+  <section id="local-doc-history" class="local-doc-history">
+    <div class="c6-section-heading">
+      <div><h2>Document history</h2><span>Most recently updated first</span></div>
+      ${button("Upload another document", "local-add-document", "", "c6-text-link")}
+    </div>
+    <div class="portal-list-tools">
+      ${searchInput("documents", "Search documents", "Search by document or provider", state.localDocumentSearch).replace('data-list-search="documents"', "data-local-doc-search")}
+      <label class="portal-provider-filter"><span>Filter status</span>
+        <select data-local-doc-filter aria-label="Filter documents by status">
+          ${["all", "action", "review", "approved", "received"].map((key) => `<option value="${key}" ${filter === key ? "selected" : ""}>${statuses[key].label}</option>`).join("")}
+        </select>
+      </label>
+    </div>
+    <p class="local-doc-result-range" role="status">${range}</p>
+    ${rows ? `<div class="local-doc-records">${rows}</div>` : '<div class="c6-empty"><p>No documents match this search and filter.</p></div>'}
+    ${pagination}
+  </section>`;
 }
 function historyView(m) {
   return historyPage(m, clientUi, {
@@ -1242,6 +1377,25 @@ function providerAccessSections(m, providerRecord) {
     : "<p>No verification code has been requested for this provider.</p>";
   return `<section class="integration-record portal-access-section"><h2>Portal credentials</h2><p>Secure information requested by your credentialing team for this provider.</p><div class="portal-access-list">${credentialCards}</div></section><section class="integration-record portal-access-section"><h2>2FA code requests</h2><p>Provide a verification code only when your team requests it.</p><div class="portal-access-list">${codeCards}</div></section>`;
 }
+function recordedWork(records, providerId) {
+  const initialCount = 7;
+  const renderRecord = (record) =>
+    `<article><time>${esc(date(record.at))}${record.payer ? " · " + esc(record.payer) : ""}</time><p>${esc(record.summary)}</p>${record.reference ? `<div class="portal-reference"><span>Demo reference</span><strong>${esc(record.reference)}</strong></div>` : ""}</article>`;
+  const remaining = records.slice(initialCount);
+  return `<section class="portal-provider-work">
+    <h2>Recorded work</h2>
+    <div class="portal-timeline">${records.slice(0, initialCount).map(renderRecord).join("") || "<p>No completed work is recorded yet.</p>"}</div>
+    ${
+      remaining.length
+        ? `<details class="portal-provider-work-more" data-provider-work="${esc(providerId)}" ${state.expandedProviderWorkId === providerId ? "open" : ""}>
+      <summary><span>See more</span><span>See less</span></summary>
+      <div class="portal-timeline">${remaining.map(renderRecord).join("")}</div>
+    </details>`
+        : ""
+    }
+  </section>`;
+}
+
 function provider(m, id) {
   const p = m.providers.find((p) => p.id === id);
   if (!p)
@@ -1253,7 +1407,7 @@ function provider(m, id) {
     pending = scope.requirements.filter(
       (r) => documentRequestState(m, r).pending,
     );
-  return `<div class="portal-provider-report"><header class="portal-detail-head">${link("← Your providers", "providers")}<p class="portal-demo-label">Provider record · ${esc(m.practice.name)}</p><h1>${esc(p.name)}<br><strong>Enrollment report.</strong></h1><p>${[...new Set(p.applications.map((a) => a.state))].map(esc).join(", ")} · ${p.applications.length} payer enrollments</p></header><section class="integration-record portal-provider-information"><h2>Provider information</h2><dl class="portal-provider-details"><div><dt>Specialty</dt><dd>${esc(p.specialty ?? "Not listed")}</dd></div><div><dt>NPI</dt><dd>${esc(p.npi ?? "Not listed")}</dd></div><div><dt>Tax ID</dt><dd>${p.taxId ? `••••${esc(p.taxId.slice(-4))}` : "Not listed"}</dd></div><div><dt>Email</dt><dd>${esc(p.email ?? "Not listed")}</dd></div><div><dt>Phone</dt><dd>${esc(p.phone ?? "Not listed")}</dd></div><div><dt>Date of birth</dt><dd>${esc(p.dateOfBirth ?? "Not listed")}</dd></div><div><dt>Primary license</dt><dd>${esc(p.licenseNumber ?? "Not listed")}</dd></div></dl></section>${providerAccessSections(m, p)}<section class="integration-record"><h2>State licenses</h2>${p.licenses?.length ? p.licenses.map((license) => `<article><strong>${esc(license.state_name ?? "State unavailable")}</strong><p>${esc(license.license_type ?? "License")}: ${esc(license.license_number ?? "Not listed")}</p><small>${license.license_expiry ? `Expires ${esc(license.license_expiry)}` : esc(license.status ?? "Status unavailable")}</small></article>`).join("") : "<p>No state licenses are recorded.</p>"}</section><section class="portal-provider-summary" aria-label="Selected provider progress">${preparation(scope.checks)}${stats(scope, false)}</section><section class="portal-provider-current"><h2>${needs.length ? "Needs your input" : pending.length ? "Awaiting document review" : "Current status"}</h2>${needs
+  return `<div class="portal-provider-report"><header class="portal-detail-head">${link("← Your providers", "providers")}<p class="portal-demo-label">Provider record · ${esc(m.practice.name)}</p><h1>${esc(p.name)}</h1><p>${[...new Set(p.applications.map((a) => a.state).filter(Boolean))].map(esc).join(", ")}${p.applications.some((a) => a.state) ? " · " : ""}${p.applications.length} ${p.applications.length === 1 ? "payer enrollment" : "payer enrollments"}</p></header><section class="integration-record portal-provider-information"><h2>Provider information</h2><dl class="portal-provider-details"><div><dt>Specialty</dt><dd>${esc(p.specialty ?? "Not listed")}</dd></div><div><dt>NPI</dt><dd>${esc(p.npi ?? "Not listed")}</dd></div><div><dt>Tax ID</dt><dd>${p.taxId ? `••••${esc(p.taxId.slice(-4))}` : "Not listed"}</dd></div><div><dt>Email</dt><dd>${esc(p.email ?? "Not listed")}</dd></div><div><dt>Phone</dt><dd>${esc(p.phone ?? "Not listed")}</dd></div><div><dt>Date of birth</dt><dd>${esc(p.dateOfBirth ?? "Not listed")}</dd></div><div><dt>Primary license</dt><dd>${esc(p.licenseNumber ?? "Not listed")}</dd></div></dl></section>${providerAccessSections(m, p)}<section class="integration-record"><h2>State licenses</h2>${p.licenses?.length ? p.licenses.map((license) => `<article><strong>${esc(license.state_name ?? "State unavailable")}</strong><p>${esc(license.license_type ?? "License")}: ${esc(license.license_number ?? "Not listed")}</p><small>${license.license_expiry ? `Expires ${esc(license.license_expiry)}` : esc(license.status ?? "Status unavailable")}</small></article>`).join("") : "<p>No state licenses are recorded.</p>"}</section><section class="portal-provider-summary" aria-label="Selected provider progress">${preparation(scope.checks)}${stats(scope, false)}</section><section class="portal-provider-current"><h2>${needs.length ? "Needs your input" : pending.length ? "Awaiting document review" : "Current status"}</h2>${needs
     .map(
       (r) =>
         `<article class="portal-current-record"><span>${p.applications
@@ -1276,7 +1430,7 @@ function provider(m, id) {
     )
     .join(
       "",
-    )}${!needs.length ? `<p>${pending.length ? "Your document is received and awaiting review. No re-upload is needed." : "No client document is currently requested. Each payer’s outcome appears below."}</p>` : ""}</section><section class="portal-provider-work"><h2>Recorded work</h2><div class="portal-timeline">${scope.records.map((e) => `<article><time>${esc(date(e.at))}${e.payer ? " · " + esc(e.payer) : ""}</time><p>${esc(e.summary)}</p>${e.reference ? `<div class="portal-reference"><span>Demo reference</span><strong>${esc(e.reference)}</strong></div>` : ""}</article>`).join("") || "<p>No completed work is recorded yet.</p>"}</div></section><section class="r8-payers"><div class="c6-section-heading"><h2>Payer enrollments</h2><span>${p.applications.length} · ${esc(p.name)}</span></div>${applicationRows(p.applications)}</section></div>`;
+    )}${!needs.length ? `<p>${pending.length ? "Your document is received and awaiting review. No re-upload is needed." : "No client document is currently requested. Each payer’s outcome appears below."}</p>` : ""}</section>${recordedWork(scope.records, p.id)}<section class="r8-payers"><div class="c6-section-heading"><h2>Payer enrollments</h2><span>${p.applications.length} · ${esc(p.name)}</span></div>${applicationRows(p.applications)}</section></div>`;
 }
 function support(m) {
   const d = state.supportDraft,
@@ -3453,22 +3607,32 @@ document.addEventListener(
       else if (action === "local-replace-document")
         showLocalDocumentForm(id, target.dataset.documentId ?? "", true);
       else if (action === "local-doc-summary") {
-        const section = target.dataset.section;
-        if (section === "local-doc-history") {
-          state.localDocumentFilter = ["all", "review", "approved"].includes(
-            target.dataset.filter,
-          )
-            ? target.dataset.filter
-            : "all";
-          state.localDocumentSearch = "";
-          state.localDocumentPage = 0;
+        const filter = target.dataset.filter ?? id;
+        state.localDocumentFilter = [
+          "all",
+          "action",
+          "review",
+          "approved",
+        ].includes(filter)
+          ? filter
+          : "all";
+        state.localDocumentSearch = "";
+        state.localDocumentPage = 0;
+        if (route(location.hash).page !== "documents") {
+          navigateClient("#/client/documents");
+          return;
         }
         render();
-        requestAnimationFrame(() =>
-          document
-            .getElementById(section)
-            ?.scrollIntoView({ behavior: "smooth", block: "start" }),
-        );
+        requestAnimationFrame(() => {
+          const selected = app.querySelector(
+            '.local-doc-summary-card[aria-pressed="true"]',
+          );
+          selected?.focus({ preventScroll: true });
+          document.getElementById("local-doc-history")?.scrollIntoView({
+            behavior: "smooth",
+            block: "start",
+          });
+        });
       } else if (action === "local-doc-history-page") {
         state.localDocumentPage = Math.max(
           0,
@@ -4715,6 +4879,20 @@ window.addEventListener("popstate", (event) => {
   window.scrollTo({ top: 0, behavior: "instant" });
   load({ navigation: true });
 });
+// Retain the expanded timeline when fresh data redraws the provider page.
+app.addEventListener(
+  "toggle",
+  (event) => {
+    const details = event.target;
+    if (!details.isConnected || !details.matches("details[data-provider-work]"))
+      return;
+    state.expandedProviderWorkId = details.open
+      ? details.dataset.providerWork
+      : null;
+  },
+  true,
+);
+
 window.addEventListener("hashchange", () => load({ navigation: true }));
 const initialHealth = health();
 window.addEventListener("focus", () => {
