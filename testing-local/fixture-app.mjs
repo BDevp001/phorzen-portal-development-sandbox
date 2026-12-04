@@ -1,6 +1,6 @@
 import { sep as pathSeparator } from "node:path";
 import { fileURLToPath } from "node:url";
-// EXCLUDED from deployment. Numeric-loopback HTTP fixture/TLS-termination facade.
+// EXCLUDED from deployment. Loopback HTTP fixture/TLS-termination facade.
 // It never installs a synthetic header identity in deployment code: all API
 // requests pass through the same signature/session/binding checks as staging.
 import { createServer } from "node:http";
@@ -11,6 +11,7 @@ import { createDeployment } from "../staging/deployment.mjs";
 import { digest } from "../staging/config.mjs";
 import { createLocalClientData } from "../server/local-database.mjs";
 import { createLocalStaffData } from "../server/local-staff-data.mjs";
+import { localRequestOrigin } from "../server/network-guard.mjs";
 import {
   ProtocolDatabase,
   input,
@@ -162,8 +163,8 @@ export async function createFixtureApp({
     malformedIntent = false,
     malformedCommand = false;
   const server = createServer(async (req, res) => {
-    const origin = `http://127.0.0.1:${server.address().port}`;
-    if (req.headers.host !== new URL(origin).host) {
+    const origin = localRequestOrigin(req.headers.host, server.address());
+    if (!origin) {
       res.writeHead(403);
       res.end();
       return;

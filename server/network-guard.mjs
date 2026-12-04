@@ -59,3 +59,16 @@ export function installNoOutboundGuard() {
     dns.promises[key] = async () => deny();
   installed = true;
 }
+
+// Use the requested local name only after matching the actual loopback listener.
+export function localRequestOrigin(host, listener) {
+  if (listener?.address !== "127.0.0.1" || typeof host !== "string")
+    return null;
+
+  const numeric = new URL(`http://127.0.0.1:${listener.port}`);
+  const localhost = new URL(`http://localhost:${listener.port}`);
+  const selected = [numeric, localhost].find(
+    (url) => url.host === host.toLowerCase(),
+  );
+  return selected?.origin ?? null;
+}

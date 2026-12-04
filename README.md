@@ -31,7 +31,7 @@ From this folder:
 npm run dev
 ```
 
-Open `http://127.0.0.1:58579` (the default stays the same each run). Sign in with an account configured for this project. Press Ctrl+C to stop. If the default port is occupied by an earlier run, stop that run first; startup reports the same fixed port instead of silently switching URLs.
+Open `http://localhost:58579` or `http://127.0.0.1:58579`. Sign in with an account configured for this project. Press Ctrl+C to stop. If the default port is occupied by an earlier run, stop that run first; startup reports the same fixed port instead of silently switching URLs.
 
 ## Database package
 

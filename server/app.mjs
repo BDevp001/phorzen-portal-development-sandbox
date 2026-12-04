@@ -3,6 +3,7 @@ import { readFileSync } from "node:fs";
 import { resolve } from "node:path";
 import { fileURLToPath } from "node:url";
 import { FileStore } from "./store.mjs";
+import { localRequestOrigin } from "./network-guard.mjs";
 import { DomainError } from "../build/domain/model.js";
 import { syntheticLifecycleSeed } from "../build/domain/lifecycle-seed.js";
 import { syntheticOperationsSeed } from "../build/domain/operations-seed.js";
@@ -88,13 +89,11 @@ export function createApp({
       "camera=(), microphone=(), geolocation=(), payment=()",
     );
     try {
-      const host = req.headers.host;
-      const port = server.address()?.port;
-      if (host !== `127.0.0.1:${port}`) {
+      const origin = localRequestOrigin(req.headers.host, server.address());
+      if (!origin) {
         json(res, 403, { ok: false, error: "Loopback host required." });
         return;
       }
-      const origin = `http://127.0.0.1:${port}`;
       const url = new URL(req.url, origin);
       if (req.method === "GET" && url.pathname === "/api/database-status") {
         if (!database) {

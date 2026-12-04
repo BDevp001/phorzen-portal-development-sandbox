@@ -99,8 +99,9 @@ server.once("error", (error) => {
   process.stderr.write(`Local listener failed: ${error.code ?? "UNKNOWN"}\n`);
   process.exitCode = 1;
 });
-server.listen(port, "127.0.0.1", () =>
+server.listen(port, "127.0.0.1", () => {
+  const { port: boundPort } = server.address();
   process.stdout.write(
-    `Phorzen V2 local workspace: http://127.0.0.1:${port}\nPostgreSQL connected: ${databaseStatus.database} as ${databaseStatus.role}.\nExternal delivery and non-local network connections disabled.\n`,
-  ),
-);
+    `Phorzen V2 local workspace: http://127.0.0.1:${boundPort}\nPostgreSQL connected: ${databaseStatus.database} as ${databaseStatus.role}.\nExternal delivery and non-local network connections disabled.\n`,
+  );
+});
