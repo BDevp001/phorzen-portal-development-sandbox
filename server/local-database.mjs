@@ -296,6 +296,15 @@ export function createLocalDatabase(env = process.env) {
           section === "application"
             ? await read(`${enrollmentsSql} AND id=$2`, [clinicId, recordId])
             : await read(enrollmentsSql);
+        if (section === "application" && data.enrollments.length) {
+          [data.directoryProviders, data.directoryEnrollments] =
+            await Promise.all([
+              read(
+                "SELECT id,full_name FROM public.providers WHERE client_id=$1 ORDER BY full_name,id",
+              ),
+              read(enrollmentsSql),
+            ]);
+        }
         const appIds = data.enrollments.map((row) => row.id),
           providerIds = [
             ...new Set(data.enrollments.map((row) => row.provider_id)),
@@ -328,12 +337,16 @@ export function createLocalDatabase(env = process.env) {
             "SELECT id,document_name,status::text AS status,is_required,staff_note,provider_id,file_path,updated_at FROM public.documents WHERE client_id=$1 ORDER BY updated_at DESC,id",
           ),
         ]);
-      } else if (section === "support") {
+      }
+      if (["overview", "support"].includes(section)) {
         data.supportTickets = await read(
           "SELECT id,subject,category,description,status,staff_response,last_response_at,created_at,updated_at FROM public.support_tickets WHERE client_id=$1 ORDER BY updated_at DESC",
         );
       }
-      const enrollments = data.enrollments;
+      const enrollments = [
+        ...data.enrollments,
+        ...(data.directoryEnrollments ?? []),
+      ];
       const ids = (column) => [
         ...new Set(enrollments.map((row) => row[column]).filter(Boolean)),
       ];

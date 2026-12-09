@@ -1,5 +1,23 @@
 import { newestHistory } from "./portal-model.mjs";
 
+export function clientDocumentPhase(doc) {
+  const status = String(doc.status ?? "")
+    .trim()
+    .toLowerCase();
+  if (status === "approved") return "approved";
+  if (
+    doc.required &&
+    (!doc.hasFile || ["action required", "needs update"].includes(status))
+  )
+    return "action";
+  if (
+    doc.hasFile &&
+    (status.includes("pending") || status === "awaiting review")
+  )
+    return "review";
+  return doc.hasFile ? "received" : "other";
+}
+
 // Adapt either database adapter's shared client-data contract to the portal view model.
 // Screens own presentation; this module only maps database records and relations.
 export function clientDataModel(base, data) {
@@ -18,11 +36,14 @@ export function clientDataModel(base, data) {
     return {
       id: row.id,
       payer: row.payer,
+      payerId: row.payerId,
       provider: row.provider,
       providerId: row.providerId,
       providerType: "individual",
       state: row.state,
       status: row.status,
+      networkParticipation: row.networkParticipation,
+      updatedAt: savedAt,
       paused: false,
       readiness: { ready: true, blockers: [] },
       lifecycle: {
@@ -140,9 +161,9 @@ export function clientDataModel(base, data) {
     }),
   ].filter((e) => e.at && Number.isFinite(Date.parse(e.at)));
   const requirements = documents.map((d) => {
-    const dbStatus = String(d.status ?? "").toLowerCase(),
-      approved = dbStatus === "approved",
-      pending = dbStatus.includes("pending");
+    const phase = clientDocumentPhase(d),
+      approved = phase === "approved",
+      pending = phase === "review";
     const versions = d.hasFile
       ? [
           {
@@ -158,7 +179,10 @@ export function clientDataModel(base, data) {
     return {
       id: d.id,
       title: d.name,
-      status: approved ? "approved" : pending ? "pending-review" : "requested",
+      status:
+        { approved: "approved", review: "pending-review", action: "requested" }[
+          phase
+        ] ?? "received",
       databaseStatus: d.status,
       databaseNote: d.note,
       databaseDocument: true,
@@ -254,6 +278,7 @@ export function clientDataModel(base, data) {
     portalCredentials,
     codeRequests,
     applications,
+    practicePayerDirectory: data?.practicePayerDirectory,
     requirements,
     history: newestHistory(history),
     latest: newestHistory(history)[0] ?? null,
@@ -276,15 +301,13 @@ export function clientDataModel(base, data) {
     },
     documentProgress: {
       approved: documents.filter(
-        (d) => String(d.status ?? "").toLowerCase() === "approved",
+        (doc) => clientDocumentPhase(doc) === "approved",
       ).length,
       needsAction: documents.filter(
-        (d) => String(d.status ?? "").toLowerCase() === "action required",
+        (doc) => clientDocumentPhase(doc) === "action",
       ).length,
-      awaitingReview: documents.filter((d) =>
-        String(d.status ?? "")
-          .toLowerCase()
-          .includes("pending"),
+      awaitingReview: documents.filter(
+        (doc) => clientDocumentPhase(doc) === "review",
       ).length,
       total: documents.length,
     },

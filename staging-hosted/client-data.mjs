@@ -441,6 +441,18 @@ export function createSupabaseClientData({
           },
           ctx,
         );
+        if (section === "application" && data.enrollments.length) {
+          [data.directoryProviders, data.directoryEnrollments] =
+            await Promise.all([
+              rows(
+                "providers",
+                "id,full_name",
+                { ...clientFilter, order: "full_name,id" },
+                ctx,
+              ),
+              rows("client_insurances", tables.enrollments, clientFilter, ctx),
+            ]);
+        }
         const providerIds = [
             ...new Set(
               data.enrollments.map((row) => row.provider_id).filter(Boolean),
@@ -489,7 +501,8 @@ export function createSupabaseClientData({
           rows("client_insurances", tables.enrollments, clientFilter, ctx),
           rows("documents", tables.documents, clientFilter, ctx),
         ]);
-      } else if (section === "support")
+      }
+      if (["overview", "support"].includes(section))
         data.supportTickets = await rows(
           "support_tickets",
           tables.support,
@@ -571,19 +584,23 @@ export function createSupabaseClientData({
           };
         });
       }
+      const catalogEnrollments = [
+        ...data.enrollments,
+        ...(data.directoryEnrollments ?? []),
+      ];
       const payerIds = [
           ...new Set(
-            data.enrollments.map((row) => row.insurance_id).filter(Boolean),
+            catalogEnrollments.map((row) => row.insurance_id).filter(Boolean),
           ),
         ],
         planIds = [
           ...new Set(
-            data.enrollments.map((row) => row.plan_id).filter(Boolean),
+            catalogEnrollments.map((row) => row.plan_id).filter(Boolean),
           ),
         ],
         stateIds = [
           ...new Set(
-            data.enrollments.map((row) => row.state_id).filter(Boolean),
+            catalogEnrollments.map((row) => row.state_id).filter(Boolean),
           ),
         ];
       [data.payers, data.plans, data.states] = await Promise.all([

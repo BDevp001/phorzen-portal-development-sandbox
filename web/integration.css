@@ -3590,3 +3590,141 @@ body[data-interface="client"]
   > :first-child {
   display: none;
 }
+
+/* Home actions use the same amber treatment as document requests. */
+body[data-interface="client"] .portal-home-actions {
+  padding: clamp(14px, 3vw, 24px);
+  margin: 0 0 24px;
+  border: 1px solid #e8cc96;
+  border-radius: 18px;
+  background: #fffaf0;
+}
+body[data-interface="client"] .portal-home-actions h2 {
+  margin: 0 0 10px;
+  color: #694318;
+}
+body[data-interface="client"] .portal-home-actions ul {
+  display: grid;
+  grid-template-columns: repeat(auto-fit, minmax(min(100%, 220px), 1fr));
+  gap: 8px;
+  margin: 0;
+  padding: 0;
+  list-style: none;
+}
+body[data-interface="client"] .portal-home-actions .portal-home-action {
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  gap: 9px;
+  width: 100%;
+  min-height: 44px;
+  padding: 8px 12px;
+  border: 1px solid #e8d7b4;
+  border-radius: 10px;
+  background: #fff;
+  color: #254c86;
+  font: inherit;
+  font-weight: 600;
+  text-align: start;
+  overflow-wrap: anywhere;
+}
+body[data-interface="client"] .portal-home-actions .portal-home-action:hover {
+  background: #f2f6fd;
+}
+
+body[data-interface="client"] .portal-payer-progress {
+  display: grid;
+  gap: 10px;
+  margin: 0 0 12px;
+}
+body[data-interface="client"] .portal-payer-progress > div {
+  display: grid;
+  gap: 3px;
+  min-width: 0;
+  padding: 8px 10px;
+  border-radius: 8px;
+  background: #f3f6fc;
+}
+body[data-interface="client"] .portal-payer-progress dt {
+  color: #4f6481;
+  font-size: .8rem;
+  font-weight: 600;
+}
+body[data-interface="client"] .portal-payer-progress dd {
+  margin: 0;
+  color: #17263d;
+  font-size: .875rem;
+  overflow-wrap: anywhere;
+}
+@media (min-width: 650px) {
+  body[data-interface="client"] .portal-payer-progress {
+    grid-template-columns: minmax(0, 1fr) minmax(0, 2fr);
+  }
+}
+
+body[data-interface="client"] #client-provider-form fieldset {
+  min-width: 0;
+}
+body[data-interface="client"] :is(#client-provider-form, #local-create-support-form, [data-client-support-reply]) [role="alert"]:not(:empty) {
+  margin: 12px 0 0;
+  padding: 10px 12px;
+  border-radius: 10px;
+  background: #fff0e8;
+  color: #743000;
+  overflow-wrap: anywhere;
+}
+
+body[data-interface="client"] .portal-practice-payers {
+  margin-block-end: 24px;
+  padding: var(--client-card-space, 18px);
+  border: 1px solid var(--client-line);
+  border-radius: 18px;
+  background: #fff;
+}
+body[data-interface="client"] .portal-practice-payers h2,
+body[data-interface="client"] .portal-practice-payers h3 {
+  margin: 0;
+  color: var(--client-ink);
+}
+body[data-interface="client"] .portal-practice-payer-grid {
+  display: grid;
+  grid-template-columns: repeat(auto-fit, minmax(min(100%, 275px), 1fr));
+  gap: 10px;
+}
+body[data-interface="client"] .portal-practice-payer-card {
+  min-width: 0;
+  padding: 12px;
+  border: 1px solid var(--client-line);
+  border-radius: 11px;
+  background: #f7f9fd;
+  overflow-wrap: anywhere;
+}
+body[data-interface="client"] .portal-practice-payer-card ul {
+  padding: 0;
+  margin: 6px 0 0;
+  list-style: none;
+}
+body[data-interface="client"] .portal-practice-payer-row {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: center;
+  justify-content: space-between;
+  gap: 4px 8px;
+  min-height: 44px;
+  padding: 6px;
+  border-top: 1px solid var(--client-line);
+  color: #294c80;
+  font-size: .875rem;
+}
+body[data-interface="client"] .portal-practice-payer-row small {
+  display: block;
+}
+body[data-interface="client"] .portal-practice-payer-row.is-current {
+  background: #eaf1fb;
+}
+body[data-interface="client"] a.portal-practice-payer-row:hover {
+  text-decoration: underline;
+}
+body[data-interface="client"] .portal-practice-payer-status {
+  font-weight: 600;
+}

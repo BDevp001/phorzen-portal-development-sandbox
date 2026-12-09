@@ -3,6 +3,8 @@ export function buildClientDataResponse({
   profile,
   providers = [],
   enrollments = [],
+  directoryProviders,
+  directoryEnrollments = [],
   payers = [],
   plans = [],
   states = [],
@@ -30,7 +32,30 @@ export function buildClientDataResponse({
     throw Object.assign(Error("Duplicate client provider row."), {
       code: "CLIENT_DATA_RELATION_INVALID",
     });
+  const directoryByProvider = new Map(
+    (directoryProviders ?? []).map((v) => [v.id, []]),
+  );
+  for (const row of directoryEnrollments) {
+    directoryByProvider.get(row.provider_id)?.push({
+      id: row.id,
+      payerId: row.insurance_id,
+      payer: payerMap.get(row.insurance_id)?.official_name ?? "Payer",
+      plan: planMap.get(row.plan_id)?.name ?? null,
+      state: stateMap.get(row.state_id)?.name ?? null,
+      status: row.status,
+      networkParticipation: row.network_participation,
+    });
+  }
   return {
+    ...(directoryProviders
+      ? {
+          practicePayerDirectory: directoryProviders.map((v) => ({
+            id: v.id,
+            name: v.full_name,
+            enrollments: directoryByProvider.get(v.id),
+          })),
+        }
+      : {}),
     practice: {
       id: profile.id,
       name: profile.company_name,

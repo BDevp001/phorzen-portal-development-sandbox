@@ -54,7 +54,7 @@ import {
 } from "./portal-model.mjs";
 import { bindUploadIntent } from "./upload-intent.mjs";
 import { buildCommand, fieldsFor } from "./command-contract.mjs";
-import { clientDataModel } from "./client-data-model.mjs";
+import { clientDataModel, clientDocumentPhase } from "./client-data-model.mjs";
 import { commandAcknowledged, classifyRecovery } from "./acknowledgements.mjs";
 import { createDocumentFeedbackObserver } from "./feedback.mjs";
 const app = document.querySelector("#app"),
@@ -86,6 +86,7 @@ const state = {
   supportDraft: null,
   clientReplyDraft: null,
   clientSupportRequestDraft: null,
+  clientProviderDraft: null,
   providerPage: 0,
   payerPage: 0,
   providerSearch: "",
@@ -521,6 +522,7 @@ function expireClient(message = "Please sign in again.") {
 }
 function clearClient() {
   clientMenu.dispose();
+  state.clientProviderDraft = null;
   state.clientReplyDraft = null;
   state.clientSupportRequestDraft = null;
   state.notificationsOpen = false;
@@ -846,6 +848,73 @@ function cards(m) {
       : "<p>No provider applications are available.</p>")
   }</div>${pageControls("client-provider-page", "Provider", state.providerPage, allProviders.length)}</section><section id="payer-list" class="r8-payers r15-material-section"><div class="r15-material-backdrop r15-material-fins" aria-hidden="true"></div><div class="c6-section-heading"><h2>Payer enrollments</h2><span>${payerCount}</span></div>${searchInput("payers", "Search payer enrollments", "Search by payer, provider, or state", state.payerSearch)}${applications.length ? applicationRows(applications) : state.payerSearch.trim() ? '<p class=\"portal-search-empty\">No payer enrollments match your search.</p>' : "<p>No payer enrollments are available.</p>"}${applications.length ? pageControls("client-payer-page", "Payer enrollment", state.payerPage, allApplications.length) : ""}</section>`;
 }
+function homeActionItems(m) {
+  const items = [];
+  const documentsNeeded =
+    m.documentProgress?.needsAction ??
+    m.requirements.filter(
+      (request) => documentRequestState(m, request).needsClient,
+    ).length;
+  if (documentsNeeded) {
+    const title = `${documentsNeeded} document${documentsNeeded === 1 ? "" : "s"} to review`;
+    items.push(
+      m.databaseRecords
+        ? button(
+            title + icon("arrow"),
+            "local-doc-summary",
+            "action",
+            "portal-home-action",
+          )
+        : link(title + icon("arrow"), "documents", "", "portal-home-action"),
+    );
+  }
+
+  for (const request of m.portalCredentials ?? []) {
+    if (
+      request.hasResponse ||
+      !["pending", "action required", "requested"].includes(
+        String(request.status ?? "").toLowerCase(),
+      )
+    )
+      continue;
+    const title = "Provide " + esc(request.fieldName);
+    items.push(
+      request.providerId
+        ? link(
+            title + icon("arrow"),
+            "provider",
+            request.providerId,
+            "portal-home-action",
+          )
+        : button(
+            title + icon("arrow"),
+            "focus-home-access",
+            request.id,
+            "portal-home-action",
+          ),
+    );
+  }
+
+  for (const thread of m.threads ?? []) {
+    if (thread.status === "waiting-on-client")
+      items.push(
+        link(
+          "Reply to " + esc(thread.subject) + icon("arrow"),
+          "support",
+          thread.id,
+          "portal-home-action",
+        ),
+      );
+  }
+
+  return items.length
+    ? `<section class="portal-home-actions" aria-labelledby="portal-home-actions-title">
+    <h2 id="portal-home-actions-title">Needs your action</h2>
+    <ul>${items.map((item) => `<li>${item}</li>`).join("")}</ul>
+  </section>`
+    : "";
+}
+
 function home(m) {
   const task = requestedDocumentAction(m),
     latest = m.latest,
@@ -904,6 +973,7 @@ function home(m) {
   );
   // Keep progress, payer outcomes, and the user's next action distinct.
   return `
+    ${homeActionItems(m)}
     <div class="r11-hero-surface r12-infused portal-hero">
       <section class="r12-first-screen" aria-label="Practice enrollment progress">
         <div class="r12-main-reading">
@@ -952,7 +1022,7 @@ function home(m) {
         }
       </section>
     </div>
-    <section class="portal-home-access" aria-label="Portal access requests">
+    <section id="portal-home-access" class="portal-home-access" tabindex="-1" aria-label="Portal access requests">
       <header class="portal-home-access-heading"><p class="c6-overline">Account tasks</p><h2>Portal access</h2><p>Requests from your credentialing team appear here.</p></header>
       <div class="portal-home-access-grid">
         <article class="portal-home-access-card"><div class="portal-home-access-title"><span class="portal-home-access-icon" aria-hidden="true">ID</span><div><h3>Portal credentials</h3><p>Secure details requested for your practice.</p></div></div><div class="portal-access-list">${practiceCredentialRequests.length ? practiceCredentialRequests.map(portalCredentialCard).join("") : '<p class="portal-home-access-empty">No credential requests right now.</p>'}</div></article>
@@ -973,7 +1043,60 @@ function notificationPreferencesPage(m) {
       `<label class="notification-pref-row"><span><strong>${title}</strong><small>${description}</small></span><input class="notification-pref-switch" type="checkbox" name="${key}" ${preferences[key] === true ? "checked" : ""}></label>`;
   return `<div class="c6-page-title profile-settings-title"><a class="c6-text-link" href="#/client/settings">${icon("arrow")} Back to Settings</a><p class="c6-overline">Account</p><h1>Notification Preferences</h1><p>Manage which optional updates you want recorded for your account.</p></div><section class="c6-profile-settings-card notification-preferences-card"><p class="notification-pref-note"><strong>Required alerts stay on.</strong> Security notifications, credentialing reminders, and document rejections cannot be turned off.</p><form id="notification-preferences-form" class="portal-form"><input type="hidden" name="fullName" value="${esc(profile.clientName ?? m.actor.name)}"><input type="hidden" name="companyName" value="${esc(profile.name ?? "")}"><input type="hidden" name="npi" value="${esc(profile.npi ?? "")}"><input type="hidden" name="taxId" value="${esc(profile.taxId ?? "")}">${option("weeklyProgressDigest", "Weekly Progress Digest", "A weekly summary of credentialing progress and outstanding tasks.")}${option("marketingUpdates", "Marketing & Updates", "News about Phorzen features and company updates.")}<div class="notification-pref-row notification-pref-push"><span><strong>Browser Push Notifications</strong><small>Instant alerts on this device.</small></span><button type="button" disabled aria-disabled="true">Unavailable</button></div>${option("surveysFeedback", "Surveys & Feedback", "Occasional requests to share feedback about your experience.")}<p class="notification-pref-note notification-pref-delivery">Your choices are saved to your profile. Email and browser push delivery are not enabled in this portal.</p><p class="profile-settings-feedback" id="profile-settings-feedback" role="status" aria-live="polite"></p><button class="c6-primary" type="submit">Save Preferences</button></form></section>`;
 }
-function applicationRows(applications, filter) {
+function payerNextStep(application, m) {
+  const related = m.requirements.filter((request) =>
+    request.applicationIds.includes(application.id),
+  );
+  if (related.some((request) => documentRequestState(m, request).needsClient))
+    return "Review the requested documents.";
+  if (application.paused) return "Your team will update you when work resumes.";
+  const status = String(application.status ?? "").toLowerCase();
+  if (
+    application.lifecycle?.effective?.state === "active" ||
+    status === "in network"
+  )
+    return "No action needed. Participation is active.";
+  if (
+    application.lifecycle?.effective?.state === "verified-future" ||
+    status === "confirmed"
+  )
+    return application.lifecycle?.effective?.effectiveAt
+      ? "Wait for participation to take effect."
+      : "Your team will verify when participation takes effect.";
+  if (application.lifecycle?.submission || status === "sent")
+    return "Your team is waiting for the payer’s response.";
+  if (["denied", "rejected", "closed"].includes(status))
+    return "Contact your credentialing team with questions about this outcome.";
+  if (["pending", "not started", "in progress"].includes(status))
+    return "Your team is preparing this enrollment.";
+  return "Check enrollment details for the latest instructions.";
+}
+
+function payerProgress(application, m) {
+  const updates = [
+    application.updatedAt,
+    application.lifecycle?.submission?.occurredAt,
+    ...(application.lifecycle?.followups ?? []).map(
+      (event) => event.occurredAt,
+    ),
+    ...m.history
+      .filter(
+        (event) =>
+          event.displayContext?.category === "enrollment" &&
+          event.displayContext.applicationIds?.includes(application.id),
+      )
+      .map((event) => event.at),
+  ];
+  const latest = updates
+    .filter((value) => value && Number.isFinite(Date.parse(value)))
+    .sort((a, b) => Date.parse(b) - Date.parse(a))[0];
+  return `<dl class="portal-payer-progress">
+    <div><dt>Last update</dt><dd>${latest ? `<time datetime="${esc(latest)}">${esc(date(latest))}</time>` : "No update recorded"}</dd></div>
+    <div><dt>Next step</dt><dd>${esc(payerNextStep(application, m))}</dd></div>
+  </dl>`;
+}
+
+function applicationRows(applications, filter, providerModel) {
   const rows = applications.map((application) => {
     const checkpoints = [
       { label: "Sent", recorded: !!application.lifecycle?.submission },
@@ -1010,6 +1133,7 @@ function applicationRows(applications, filter) {
         <span class="r13-section-label">Current stage</span>
         <strong>${esc(application.status)}</strong>
       </div>
+      ${providerModel ? payerProgress(application, providerModel) : ""}
       <div class="portal-checkpoints">${checkpointMarkup}</div>`;
 
     return link(
@@ -1053,28 +1177,12 @@ function documents(m) {
       detail: "View every status",
     },
   };
-  function statusFor(doc) {
-    const status = String(doc.status ?? "")
-      .trim()
-      .toLowerCase();
-    if (status === "approved") return "approved";
-    if (
-      doc.required &&
-      (!doc.hasFile || ["action required", "needs update"].includes(status))
-    ) {
-      return "action";
-    }
-    if (
-      doc.hasFile &&
-      (status.includes("pending") || status === "awaiting review")
-    )
-      return "review";
-    return doc.hasFile ? "received" : "other";
-  }
-
   const filter = state.localDocumentFilter;
   const search = state.localDocumentSearch.trim().toLocaleLowerCase();
-  const categories = all.map((doc) => ({ doc, status: statusFor(doc) }));
+  const categories = all.map((doc) => ({
+    doc,
+    status: clientDocumentPhase(doc),
+  }));
   const filtered = categories
     .filter(({ doc, status }) => {
       const words = `${doc.name} ${doc.provider ?? ""} ${doc.status ?? ""} ${statuses[status]?.label ?? ""}`;
@@ -1253,6 +1361,74 @@ function showActivitySync(show) {
     '<p class="activity-sync" role="status"><span aria-hidden="true"></span>Checking for recent updates…</p>',
   );
 }
+function practicePayerDirectory(providers, selected) {
+  if (!providers?.length) return "";
+  const linked = providers.filter((p) =>
+    p.enrollments.some((row) => row.payerId === selected.payerId),
+  ).length;
+  const groups = ["In network", "Confirmed", "Sent"];
+  const statusCounts = new Map();
+  for (const provider of providers) {
+    const statuses = provider.enrollments
+      .filter((row) => row.payerId === selected.payerId)
+      .map((row) =>
+        row.networkParticipation === "in_network" ? "In network" : row.status,
+      );
+    if (!statuses.length) continue;
+    const group =
+      groups.find((label) =>
+        statuses.some(
+          (status) =>
+            label.toLowerCase() === String(status ?? "").toLowerCase(),
+        ),
+      ) ?? "Other statuses";
+    statusCounts.set(group, (statusCounts.get(group) ?? 0) + 1);
+  }
+  return `<section class="portal-practice-payers" aria-labelledby="practice-payers-heading">
+    <h2 id="practice-payers-heading">Providers and payers</h2>
+    <p>${providers.length} providers in your practice · ${linked} linked to ${esc(selected.payer)}</p>
+    <p class="portal-payer-status-summary">For this payer: ${
+      [...groups, "Other statuses"]
+        .filter((label) => statusCounts.has(label))
+        .map((label) => `${statusCounts.get(label)} ${esc(label)}`)
+        .join(" · ") || "No linked providers"
+    }</p>
+    <div class="portal-practice-payer-grid">
+      ${providers
+        .map((provider) => {
+          const rows = [...provider.enrollments].sort(
+            (a, b) =>
+              Number(b.payerId === selected.payerId) -
+                Number(a.payerId === selected.payerId) ||
+              a.payer.localeCompare(b.payer),
+          );
+          return `<article class="portal-practice-payer-card">
+          <h3>${esc(provider.name)}</h3>
+          ${
+            rows.length
+              ? `<ul>${rows
+                  .map((row) => {
+                    const details = [row.plan, row.state]
+                      .filter(Boolean)
+                      .map(esc)
+                      .join(" · ");
+                    const status =
+                      row.networkParticipation === "in_network"
+                        ? "In network"
+                        : row.status || "Status unavailable";
+                    const content = `<span><strong>${esc(row.payer)}</strong>${details ? `<small>${details}</small>` : ""}</span><span class="portal-practice-payer-status">${esc(status)}</span>`;
+                    return `<li>${row.id === selected.id ? `<span class="portal-practice-payer-row is-current" aria-current="true">${content}</span>` : link(content, "application", row.id, "portal-practice-payer-row")}</li>`;
+                  })
+                  .join("")}</ul>`
+              : "<p>No payer enrollments recorded.</p>"
+          }
+        </article>`;
+        })
+        .join("")}
+    </div>
+  </section>`;
+}
+
 function application(m, id, filter) {
   const a = m.applications.find((a) => a.id === id);
   if (!a)
@@ -1279,12 +1455,14 @@ function application(m, id, filter) {
         "In network",
         effective.state === "active"
           ? "Active"
-          : effective.state === "verified-future"
-            ? "Future effective date"
-            : "Not active",
+          : a.networkParticipation === "non_par"
+            ? "Not participating"
+            : effective.state === "verified-future" && effective.effectiveAt
+              ? "Future effective date"
+              : "Not active",
       ],
     ];
-  return `<div class="portal-application-report"><header class="portal-detail-head">${link("← Applications", "applications", "", "c6-text-link", filter)}<p class="portal-demo-label">Demo workspace · Fictional practice · No live payer connection</p><h1>${esc(a.payer)}</h1><p>${esc(a.provider)} · ${esc(a.state)}</p></header><div class="portal-detail-grid"><section class="integration-record"><h2>${esc(a.status)}</h2><p>${a.paused ? "Future work is paused for this application." : a.readiness.ready ? "Current prerequisite evidence is reviewed. Any open correction requests still need attention below. Payer outcomes remain separate." : "The next step is to complete these document checks."}</p>${!a.paused && !a.readiness.ready ? `<ul>${a.readiness.blockers.map((x) => `<li>${esc(x)}</li>`).join("")}</ul>` : ""}<ul class="portal-stage-list">${stages.map(([label, value]) => `<li><span>${esc(label)}</span><strong>${esc(value)}</strong></li>`).join("")}</ul>${effective.effectiveAt ? `<p>Effective date: ${esc(date(effective.effectiveAt))}</p>` : ""}${effective.writtenProofPending ? "<p>Written confirmation is still requested. A phone confirmation does not create a received document.</p>" : ""}${m.actions
+  return `<div class="portal-application-report"><header class="portal-detail-head">${link("← Applications", "applications", "", "c6-text-link", filter)}<p class="portal-demo-label">Demo workspace · Fictional practice · No live payer connection</p><h1>${esc(a.payer)}</h1><p>${esc(a.provider)} · ${esc(a.state)}</p></header>${practicePayerDirectory(m.practicePayerDirectory, a)}<div class="portal-detail-grid"><section class="integration-record"><h2>${esc(a.status)}</h2><p>${a.paused ? "Future work is paused for this application." : a.readiness.ready ? "Current prerequisite evidence is reviewed. Any open correction requests still need attention below. Payer outcomes remain separate." : "The next step is to complete these document checks."}</p>${!a.paused && !a.readiness.ready ? `<ul>${a.readiness.blockers.map((x) => `<li>${esc(x)}</li>`).join("")}</ul>` : ""}<ul class="portal-stage-list">${stages.map(([label, value]) => `<li><span>${esc(label)}</span><strong>${esc(value)}</strong></li>`).join("")}</ul>${effective.effectiveAt ? `<p>Effective date: ${esc(date(effective.effectiveAt))}</p>` : ""}${effective.writtenProofPending ? "<p>Written confirmation is still requested. A phone confirmation does not create a received document.</p>" : ""}${m.actions
     .filter((x) => x.applicationId === id)
     .map((x) => button(esc(x.label), "action", x.id, "c6-text-link"))
     .join(
@@ -1311,6 +1489,38 @@ function application(m, id, filter) {
     "<p>No document requests are recorded for this enrollment.</p>"
   }${link("All document requests", "documents")}</section><section class="integration-record"><h2>Completed payer follow-ups</h2>${(life.followups ?? []).map((f) => `<article><p class="portal-record-meta">${esc(date(f.occurredAt))} · ${esc(f.channel)}</p><h3>${esc(f.summary)}</h3>${f.reference ? `<p class="portal-record-meta">Demo reference: ${esc(f.reference)}</p>` : ""}</article>`).join("") || "<p>No completed follow-up is recorded yet. Your team will add the next verified update here.</p>"}</section><section class="integration-record"><h2>Decisions and outstanding requests</h2>${(life.outcomes ?? []).map((o) => `<article><h3>${esc(o.status)}${o.isCurrent ? " · Current" : ""}</h3><p>${esc(o.summary)}</p><p class="portal-record-meta">${esc(date(o.occurredAt))}${o.reference ? " · " + esc(o.reference) : ""}</p></article>`).join("") || "<p>No final payer decision is recorded.</p>"}${(life.blockers ?? []).map((b) => `<p><strong>${esc(b.title)}</strong> · ${esc(b.status)}${b.blocking ? " · Blocks " + esc(b.stage) : ""}</p>`).join("")}${link("Ask your team a question", "support")}</section></div></div>`;
 }
+// Keep unfinished provider inputs in memory while this client is signed in.
+function rememberProviderDraft(form) {
+  if (!form || state.session?.actor.role !== "client" || !presentationCurrent())
+    return;
+  const data = new FormData(form);
+  state.clientProviderDraft = {
+    entries: [...data],
+    licenseRows: form.querySelectorAll("[data-license-row]").length,
+  };
+}
+
+function restoreProviderDraft(form) {
+  const draft = state.clientProviderDraft;
+  if (!draft || !form) return;
+  const firstLicense = form.querySelector("[data-license-row]");
+  for (let row = 1; row < draft.licenseRows; row++)
+    firstLicense.after(firstLicense.cloneNode(true));
+
+  const values = new Map();
+  for (const [name, value] of draft.entries) {
+    if (!values.has(name)) values.set(name, []);
+    values.get(name).push(value);
+  }
+  for (const control of form.elements) {
+    if (!control.name) continue;
+    const saved = values.get(control.name);
+    if (control.type === "checkbox")
+      control.checked = saved?.includes(control.value) ?? false;
+    else if (saved?.length) control.value = saved.shift();
+  }
+}
+
 function clientProviderForm(m) {
   const catalog = state.clientData?.catalog ?? {},
     options = (rows, label, value = (row) => row.name) =>
@@ -1328,7 +1538,7 @@ function clientProviderForm(m) {
     <p class="c6-sheet-context">Add a provider to ${esc(m.practice.name)} and connect any payer plans already used by your practice.</p>
     <label for="new-provider-name">Full legal name</label><input id="new-provider-name" name="fullName" maxlength="160" autocomplete="name" required>
     <div class="client-provider-form-grid">
-      <div><label for="new-provider-npi">Individual NPI (Type 1)</label><input id="new-provider-npi" name="npi" inputmode="numeric" maxlength="10" pattern="[0-9]{10}" placeholder="10-digit NPI"></div>
+      <div><label for="new-provider-npi">Individual NPI (Type 1)</label><input id="new-provider-npi" name="npi" inputmode="numeric" maxlength="10" pattern="[0-9]{10}" title="Enter exactly 10 digits" placeholder="10-digit NPI"></div>
       <div><label for="new-provider-specialty">Specialty</label><select id="new-provider-specialty" name="specialty" required>${options(catalog.specialties ?? [], "Specialty")}</select></div>
       <div><label for="new-provider-email">Email</label><input id="new-provider-email" name="email" type="email" maxlength="254"></div>
       <div><label for="new-provider-phone">Phone</label><input id="new-provider-phone" name="phone" type="tel" maxlength="40"></div>
@@ -1430,9 +1640,12 @@ function provider(m, id) {
     )
     .join(
       "",
-    )}${!needs.length ? `<p>${pending.length ? "Your document is received and awaiting review. No re-upload is needed." : "No client document is currently requested. Each payer’s outcome appears below."}</p>` : ""}</section>${recordedWork(scope.records, p.id)}<section class="r8-payers"><div class="c6-section-heading"><h2>Payer enrollments</h2><span>${p.applications.length} · ${esc(p.name)}</span></div>${applicationRows(p.applications)}</section></div>`;
+    )}${!needs.length ? `<p>${pending.length ? "Your document is received and awaiting review. No re-upload is needed." : "No client document is currently requested. Each payer’s outcome appears below."}</p>` : ""}</section>${recordedWork(scope.records, p.id)}<section class="r8-payers"><div class="c6-section-heading"><h2>Payer enrollments</h2><span>${p.applications.length} · ${esc(p.name)}</span></div>${applicationRows(p.applications, undefined, m)}</section></div>`;
 }
 function support(m) {
+  const threadId = route(location.hash).id;
+  if (threadId)
+    m = { ...m, threads: m.threads.filter((thread) => thread.id === threadId) };
   const d = state.supportDraft,
     localDraft = state.clientReplyDraft,
     requestDraft = state.clientSupportRequestDraft,
@@ -1455,13 +1668,16 @@ function support(m) {
           d.epoch === state.sessionEpoch
         ? d.values
         : {},
-    m.databaseRecords && requestDraftIsCurrent ? requestDraft.values : {},
+    m.databaseRecords && requestDraftIsCurrent
+      ? { ...requestDraft.values, ticketId: requestDraft.ticketId }
+      : {},
+    threadId,
   );
 }
 function currentSupportOwner() {
   return {
     actorId: state.session?.actor.id,
-    practiceId: state.model?.practice.id,
+    practiceId: state.clientData?.practice?.id ?? state.model?.practice.id,
     epoch: state.sessionEpoch,
   };
 }
@@ -1472,7 +1688,7 @@ function rememberInlineSupport(form, edited = false) {
     !presentationCurrent()
   )
     return;
-  if (form.id === "local-support-form") {
+  if (form.matches("[data-client-support-reply]")) {
     state.clientReplyDraft = {
       ...currentSupportOwner(),
       ticketId: form.dataset.ticketId,
@@ -1499,6 +1715,7 @@ function rememberSupportRequest(form) {
   state.clientSupportRequestDraft = {
     ...currentSupportOwner(),
     values: Object.fromEntries(new FormData(form)),
+    ticketId: form.dataset.ticketId,
   };
 }
 function bindInlineSupportSubmission(pending, form) {
@@ -3259,6 +3476,8 @@ document.addEventListener(
     }
     const submit = form.querySelector("button[type=submit]"),
       error = form.querySelector('[role="alert"]');
+    if (submit?.disabled) return;
+    if (error) error.textContent = "";
     if (submit) {
       submit.disabled = true;
       submit.setAttribute("aria-busy", "true");
@@ -3269,9 +3488,9 @@ document.addEventListener(
           : "Sending request…";
     }
     try {
-      if (form.id === "local-create-support-form") rememberSupportRequest(form);
       const values = Object.fromEntries(new FormData(form));
       if (form.id === "client-provider-form") {
+        rememberProviderDraft(form);
         const licenseRows = [
             ...form.querySelectorAll("[data-license-row]"),
           ].map((row) => ({
@@ -3289,14 +3508,33 @@ document.addEventListener(
               row.licenseNumber ||
               row.expiryDate,
           );
-        if (
-          licenses.some(
-            (row) => !row.stateId || !row.licenseType || !row.licenseNumber,
-          )
-        )
-          throw Error(
-            "Complete the state, license type, and license number for each license row.",
+        const incomplete = licenseRows.findIndex(
+          (row) =>
+            (row.stateId ||
+              row.licenseType ||
+              row.licenseNumber ||
+              row.expiryDate) &&
+            (!row.stateId || !row.licenseType || !row.licenseNumber),
+        );
+        if (incomplete !== -1) {
+          const row = licenseRows[incomplete];
+          const missing = !row.stateId
+            ? "licenseState"
+            : !row.licenseType
+              ? "licenseType"
+              : "stateLicenseNumber";
+          const field = form
+            .querySelectorAll("[data-license-row]")
+            [incomplete].querySelector(`[name="${missing}"]`);
+          field.setCustomValidity(
+            "Complete this license field or clear the license row.",
           );
+          field.reportValidity();
+          field.setCustomValidity("");
+          throw Error(
+            "Complete the highlighted state license field before saving.",
+          );
+        }
         const planLookup = new Map(
           (state.clientData?.catalog?.availablePayers ?? []).flatMap((payer) =>
             (payer.plans ?? []).map((plan) => [
@@ -3331,6 +3569,7 @@ document.addEventListener(
       } else {
         const ticketId = form.dataset.ticketId || crypto.randomUUID();
         form.dataset.ticketId = ticketId;
+        rememberSupportRequest(form);
         await api("/api/client-data/support", {
           method: "POST",
           data: {
@@ -3344,7 +3583,8 @@ document.addEventListener(
       if (!presentationCurrent() || !form.isConnected) return;
       if (form.id === "local-create-support-form")
         state.clientSupportRequestDraft = null;
-      dialog.close();
+      else state.clientProviderDraft = null;
+      if (form.id === "client-provider-form") dialog.close();
       await refreshClientData();
       if (presentationCurrent())
         notice(
@@ -3355,11 +3595,15 @@ document.addEventListener(
     } catch (failure) {
       if (error)
         error.textContent =
-          failure.code === "LOCAL_RELATION_INVALID"
-            ? "Choose a specialty, state, and license type from the available list."
-            : failure.code === "LOCAL_DATABASE_WRITE_DENIED"
-              ? "This change could not be saved. Please contact your practice team."
-              : failure.message;
+          failure.code === "CLIENT_PROVIDER_DUPLICATE_LICENSE"
+            ? "Remove the duplicate state license before saving."
+            : failure.code === "CLIENT_PROVIDER_DUPLICATE_PLAN"
+              ? "Select each payer plan only once."
+              : failure.code === "LOCAL_RELATION_INVALID"
+                ? "Choose a specialty, state, and license type from the available list."
+                : failure.code === "LOCAL_DATABASE_WRITE_DENIED"
+                  ? "This change could not be saved. Please contact your practice team."
+                  : failure.message;
     } finally {
       if (submit?.isConnected) {
         submit.disabled = false;
@@ -3486,7 +3730,7 @@ document.addEventListener(
   "submit",
   async (event) => {
     const form = event.target;
-    if (form.id !== "local-support-form") return;
+    if (!form.matches("[data-client-support-reply]")) return;
     event.preventDefault();
     event.stopImmediatePropagation();
     if (!presentationCurrent() || !state.clientData) {
@@ -3495,7 +3739,9 @@ document.addEventListener(
     }
     const submit = form.querySelector("button[type=submit]"),
       submitLabel = submit?.textContent,
-      error = form.querySelector("#local-support-error");
+      error = form.querySelector("[data-support-reply-error]");
+    if (submit?.disabled) return;
+    if (error) error.textContent = "";
     if (submit) {
       submit.disabled = true;
       submit.setAttribute("aria-busy", "true");
@@ -3507,14 +3753,20 @@ document.addEventListener(
         throw Object.assign(Error("Write a message before saving."), {
           code: "LOCAL_INPUT_INVALID",
         });
+      const draft = state.clientReplyDraft;
+      const messageId =
+        (draft?.ticketId === form.dataset.ticketId && draft.comment === comment
+          ? draft.messageId
+          : null) ?? crypto.randomUUID();
       state.clientReplyDraft = {
         ...currentSupportOwner(),
         ticketId: form.dataset.ticketId,
         comment,
+        messageId,
       };
       const result = await api(
         `/api/client-data/support/${encodeURIComponent(form.dataset.ticketId)}`,
-        { method: "POST", data: { messageId: crypto.randomUUID(), comment } },
+        { method: "POST", data: { messageId, comment } },
       );
       if (!presentationCurrent() || !form.isConnected) return;
       if (state.clientReplyDraft?.ticketId === form.dataset.ticketId)
@@ -4626,10 +4878,16 @@ document.addEventListener("click", async (event) => {
           ?.setAttribute("aria-expanded", "false");
       }
       render();
+    } else if (action === "focus-home-access") {
+      (
+        document.getElementById(`portal-credential-${id}`) ??
+        app.querySelector("#portal-home-access")
+      )?.focus();
     } else if (action === "add-client-provider") {
       if (state.session?.actor.role !== "client" || !state.clientData)
         throw Error("Provider setup is unavailable for this account.");
       open("Add provider", clientProviderForm(state.viewModel ?? state.model));
+      restoreProviderDraft(dialog.querySelector("#client-provider-form"));
     } else if (action === "view-notification") {
       event.preventDefault();
       event.stopImmediatePropagation();
@@ -5054,6 +5312,11 @@ document.addEventListener("input", (event) => {
     }
     return;
   }
+  const providerForm = event.target.closest?.("#client-provider-form");
+  if (providerForm) {
+    rememberProviderDraft(providerForm);
+    return;
+  }
   const requestForm = event.target.closest?.("#local-create-support-form");
   if (requestForm) {
     rememberSupportRequest(requestForm);
@@ -5064,6 +5327,7 @@ document.addEventListener("input", (event) => {
 document.addEventListener("change", (event) => {
   const form = event.target.closest?.("#local-create-support-form");
   if (form) rememberSupportRequest(form);
+  rememberProviderDraft(event.target.closest?.("#client-provider-form"));
 });
 document.addEventListener("input", (event) => {
   const input = event.target.closest?.("[data-internal-search]");
