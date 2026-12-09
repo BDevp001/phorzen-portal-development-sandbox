@@ -3682,14 +3682,35 @@ body[data-interface="client"] .portal-practice-payers {
   background: #fff;
 }
 body[data-interface="client"] .portal-practice-payers h2,
-body[data-interface="client"] .portal-practice-payers h3 {
+body[data-interface="client"] .portal-practice-payers h3,
+body[data-interface="client"] .portal-practice-payers h4 {
   margin: 0;
   color: var(--client-ink);
 }
+body[data-interface="client"] .portal-practice-payers header p {
+  margin: 4px 0 0;
+}
+body[data-interface="client"] .portal-payer-card-group {
+  margin-top: 18px;
+}
+body[data-interface="client"] .portal-payer-card-group h3 {
+  display: flex;
+  align-items: center;
+  gap: 8px;
+  margin-bottom: 8px;
+  font-size: .95rem;
+}
+body[data-interface="client"] .portal-payer-card-group h3 small {
+  padding: 2px 7px;
+  border-radius: 999px;
+  background: #eaf1fb;
+  color: #294c80;
+  font-size: .75rem;
+}
 body[data-interface="client"] .portal-practice-payer-grid {
   display: grid;
-  grid-template-columns: repeat(auto-fit, minmax(min(100%, 275px), 1fr));
-  gap: 10px;
+  grid-template-columns: repeat(auto-fit, minmax(min(100%, 230px), 1fr));
+  gap: 8px;
 }
 body[data-interface="client"] .portal-practice-payer-card {
   min-width: 0;
@@ -3699,32 +3720,28 @@ body[data-interface="client"] .portal-practice-payer-card {
   background: #f7f9fd;
   overflow-wrap: anywhere;
 }
-body[data-interface="client"] .portal-practice-payer-card ul {
-  padding: 0;
-  margin: 6px 0 0;
-  list-style: none;
+body[data-interface="client"] .portal-practice-payer-card.is-current {
+  border-color: #91afd9;
+  background: #edf3fc;
 }
-body[data-interface="client"] .portal-practice-payer-row {
+body[data-interface="client"] .portal-practice-payer-card h4 {
+  font-size: 1rem;
+}
+body[data-interface="client"] .portal-practice-payers .portal-practice-payer-row {
   display: flex;
   flex-wrap: wrap;
   align-items: center;
   justify-content: space-between;
   gap: 4px 8px;
   min-height: 44px;
-  padding: 6px;
-  border-top: 1px solid var(--client-line);
+  margin: 0;
+  padding-block: 4px;
   color: #294c80;
-  font-size: .875rem;
+  font-size: .85rem;
 }
-body[data-interface="client"] .portal-practice-payer-row small {
+body[data-interface="client"] .portal-practice-payer-row > span small {
   display: block;
-}
-body[data-interface="client"] .portal-practice-payer-row.is-current {
-  background: #eaf1fb;
 }
 body[data-interface="client"] a.portal-practice-payer-row:hover {
   text-decoration: underline;
-}
-body[data-interface="client"] .portal-practice-payer-status {
-  font-weight: 600;
 }

@@ -1362,70 +1362,73 @@ function showActivitySync(show) {
   );
 }
 function practicePayerDirectory(providers, selected) {
-  if (!providers?.length) return "";
-  const linked = providers.filter((p) =>
-    p.enrollments.some((row) => row.payerId === selected.payerId),
-  ).length;
-  const groups = ["In network", "Confirmed", "Sent"];
-  const statusCounts = new Map();
+  if (!providers?.length || !selected.payerId) return "";
+  const order = ["In network", "Confirmed", "Sent", "In progress", "Pending"];
+  const statusFor = (row) => {
+    if (row.networkParticipation === "in_network") return "In network";
+    const status = String(row.status ?? "").trim();
+    return (
+      order.find((label) => label.toLowerCase() === status.toLowerCase()) ??
+      (status || "Status unavailable")
+    );
+  };
+  const rank = (label) =>
+    order.includes(label) ? order.indexOf(label) : order.length;
+  const groups = new Map();
   for (const provider of providers) {
-    const statuses = provider.enrollments
-      .filter((row) => row.payerId === selected.payerId)
-      .map((row) =>
-        row.networkParticipation === "in_network" ? "In network" : row.status,
-      );
-    if (!statuses.length) continue;
+    const enrollments = provider.enrollments.filter(
+      (row) => row.payerId === selected.payerId,
+    );
+    if (!enrollments.length) continue;
+    const statuses = enrollments.map(statusFor);
     const group =
-      groups.find((label) =>
-        statuses.some(
-          (status) =>
-            label.toLowerCase() === String(status ?? "").toLowerCase(),
-        ),
-      ) ?? "Other statuses";
-    statusCounts.set(group, (statusCounts.get(group) ?? 0) + 1);
+      order.find((label) => statuses.includes(label)) ?? statuses[0];
+    if (!groups.has(group)) groups.set(group, []);
+    groups.get(group).push({ name: provider.name, enrollments });
   }
+  const sections = [...groups].sort(
+    ([a], [b]) => rank(a) - rank(b) || a.localeCompare(b),
+  );
+  const count = sections.reduce((total, [, cards]) => total + cards.length, 0);
   return `<section class="portal-practice-payers" aria-labelledby="practice-payers-heading">
-    <h2 id="practice-payers-heading">Providers and payers</h2>
-    <p>${providers.length} providers in your practice · ${linked} linked to ${esc(selected.payer)}</p>
-    <p class="portal-payer-status-summary">For this payer: ${
-      [...groups, "Other statuses"]
-        .filter((label) => statusCounts.has(label))
-        .map((label) => `${statusCounts.get(label)} ${esc(label)}`)
-        .join(" · ") || "No linked providers"
-    }</p>
-    <div class="portal-practice-payer-grid">
-      ${providers
-        .map((provider) => {
-          const rows = [...provider.enrollments].sort(
-            (a, b) =>
-              Number(b.payerId === selected.payerId) -
-                Number(a.payerId === selected.payerId) ||
-              a.payer.localeCompare(b.payer),
-          );
-          return `<article class="portal-practice-payer-card">
-          <h3>${esc(provider.name)}</h3>
-          ${
-            rows.length
-              ? `<ul>${rows
-                  .map((row) => {
-                    const details = [row.plan, row.state]
-                      .filter(Boolean)
-                      .map(esc)
-                      .join(" · ");
-                    const status =
-                      row.networkParticipation === "in_network"
-                        ? "In network"
-                        : row.status || "Status unavailable";
-                    const content = `<span><strong>${esc(row.payer)}</strong>${details ? `<small>${details}</small>` : ""}</span><span class="portal-practice-payer-status">${esc(status)}</span>`;
-                    return `<li>${row.id === selected.id ? `<span class="portal-practice-payer-row is-current" aria-current="true">${content}</span>` : link(content, "application", row.id, "portal-practice-payer-row")}</li>`;
-                  })
-                  .join("")}</ul>`
-              : "<p>No payer enrollments recorded.</p>"
-          }
-        </article>`;
-        })
-        .join("")}
-    </div>
+    <header><h2 id="practice-payers-heading">Providers with this payer</h2>
+    <p>${count} ${count === 1 ? "provider" : "providers"} linked to ${esc(selected.payer)}</p></header>
+    ${sections
+      .map(
+        ([status, providers]) => `<section class="portal-payer-card-group">
+      <h3><span>${esc(status)}</span><small>${providers.length}</small></h3>
+      <div class="portal-practice-payer-grid">
+        ${providers
+          .map(
+            ({
+              name,
+              enrollments,
+            }) => `<article class="portal-practice-payer-card${enrollments.some((row) => row.id === selected.id) ? " is-current" : ""}">
+          <h4>${esc(name)}</h4>
+          ${enrollments
+            .map((row) => {
+              const detail = [row.plan, row.state]
+                .filter(Boolean)
+                .map(esc)
+                .join(" · ");
+              const summary = `<span>${detail || "Enrollment details"}${enrollments.length > 1 ? `<small>${esc(statusFor(row))}</small>` : ""}</span>`;
+              return row.id === selected.id
+                ? `<p class="portal-practice-payer-row" aria-current="true">${summary}<small>Viewing now</small></p>`
+                : link(
+                    summary + icon("arrow"),
+                    "application",
+                    row.id,
+                    "portal-practice-payer-row",
+                  );
+            })
+            .join("")}
+        </article>`,
+          )
+          .join("")}
+      </div>
+    </section>`,
+      )
+      .join("")}
   </section>`;
 }
 

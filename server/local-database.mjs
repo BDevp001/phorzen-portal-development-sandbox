@@ -296,14 +296,26 @@ export function createLocalDatabase(env = process.env) {
           section === "application"
             ? await read(`${enrollmentsSql} AND id=$2`, [clinicId, recordId])
             : await read(enrollmentsSql);
-        if (section === "application" && data.enrollments.length) {
-          [data.directoryProviders, data.directoryEnrollments] =
-            await Promise.all([
-              read(
-                "SELECT id,full_name FROM public.providers WHERE client_id=$1 ORDER BY full_name,id",
-              ),
-              read(enrollmentsSql),
-            ]);
+        const selectedPayerId =
+          section === "application" && data.enrollments[0]?.insurance_id;
+        if (selectedPayerId) {
+          data.directoryEnrollments = await read(
+            `${enrollmentsSql} AND insurance_id=$2`,
+            [clinicId, selectedPayerId],
+          );
+          const linkedIds = [
+            ...new Set(
+              data.directoryEnrollments
+                .map((row) => row.provider_id)
+                .filter(Boolean),
+            ),
+          ];
+          data.directoryProviders = linkedIds.length
+            ? await read(
+                "SELECT id,full_name FROM public.providers WHERE client_id=$1 AND id=ANY($2::uuid[]) ORDER BY full_name,id",
+                [clinicId, linkedIds],
+              )
+            : [];
         }
         const appIds = data.enrollments.map((row) => row.id),
           providerIds = [

@@ -441,17 +441,34 @@ export function createSupabaseClientData({
           },
           ctx,
         );
-        if (section === "application" && data.enrollments.length) {
-          [data.directoryProviders, data.directoryEnrollments] =
-            await Promise.all([
-              rows(
+        const selectedPayerId =
+          section === "application" && data.enrollments[0]?.insurance_id;
+        if (selectedPayerId) {
+          data.directoryEnrollments = await rows(
+            "client_insurances",
+            tables.enrollments,
+            { ...clientFilter, insurance_id: `eq.${selectedPayerId}` },
+            ctx,
+          );
+          const linkedIds = [
+            ...new Set(
+              data.directoryEnrollments
+                .map((row) => row.provider_id)
+                .filter(Boolean),
+            ),
+          ];
+          data.directoryProviders = linkedIds.length
+            ? await rows(
                 "providers",
                 "id,full_name",
-                { ...clientFilter, order: "full_name,id" },
+                {
+                  ...clientFilter,
+                  id: `in.(${linkedIds.join(",")})`,
+                  order: "full_name,id",
+                },
                 ctx,
-              ),
-              rows("client_insurances", tables.enrollments, clientFilter, ctx),
-            ]);
+              )
+            : [];
         }
         const providerIds = [
             ...new Set(
