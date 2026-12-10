@@ -1465,7 +1465,7 @@ function application(m, id, filter) {
               : "Not active",
       ],
     ];
-  return `<div class="portal-application-report"><header class="portal-detail-head">${link("← Applications", "applications", "", "c6-text-link", filter)}<p class="portal-demo-label">Demo workspace · Fictional practice · No live payer connection</p><h1>${esc(a.payer)}</h1><p>${esc(a.provider)} · ${esc(a.state)}</p></header>${practicePayerDirectory(m.practicePayerDirectory, a)}<div class="portal-detail-grid"><section class="integration-record"><h2>${esc(a.status)}</h2><p>${a.paused ? "Future work is paused for this application." : a.readiness.ready ? "Current prerequisite evidence is reviewed. Any open correction requests still need attention below. Payer outcomes remain separate." : "The next step is to complete these document checks."}</p>${!a.paused && !a.readiness.ready ? `<ul>${a.readiness.blockers.map((x) => `<li>${esc(x)}</li>`).join("")}</ul>` : ""}<ul class="portal-stage-list">${stages.map(([label, value]) => `<li><span>${esc(label)}</span><strong>${esc(value)}</strong></li>`).join("")}</ul>${effective.effectiveAt ? `<p>Effective date: ${esc(date(effective.effectiveAt))}</p>` : ""}${effective.writtenProofPending ? "<p>Written confirmation is still requested. A phone confirmation does not create a received document.</p>" : ""}${m.actions
+  return `<div class="portal-application-report" data-enrollment-id="${esc(a.id)}"><header class="portal-detail-head">${link("← Applications", "applications", "", "c6-text-link", filter)}<p class="portal-demo-label">Demo workspace · Fictional practice · No live payer connection</p><h1>${esc(a.payer)}</h1><p>${esc(a.provider)} · ${esc(a.state)}</p></header>${practicePayerDirectory(m.practicePayerDirectory, a)}<div class="portal-detail-grid"><section class="integration-record"><h2>${esc(a.status)}</h2><p>${a.paused ? "Future work is paused for this application." : a.readiness.ready ? "Current prerequisite evidence is reviewed. Any open correction requests still need attention below. Payer outcomes remain separate." : "The next step is to complete these document checks."}</p>${!a.paused && !a.readiness.ready ? `<ul>${a.readiness.blockers.map((x) => `<li>${esc(x)}</li>`).join("")}</ul>` : ""}<ul class="portal-stage-list">${stages.map(([label, value]) => `<li><span>${esc(label)}</span><strong>${esc(value)}</strong></li>`).join("")}</ul>${effective.effectiveAt ? `<p>Effective date: ${esc(date(effective.effectiveAt))}</p>` : ""}${effective.writtenProofPending ? "<p>Written confirmation is still requested. A phone confirmation does not create a received document.</p>" : ""}${m.actions
     .filter((x) => x.applicationId === id)
     .map((x) => button(esc(x.label), "action", x.id, "c6-text-link"))
     .join(
@@ -2318,6 +2318,15 @@ async function load({
         if (state.health?.clientData) void refreshClientData();
         if (!cached.fresh) void refreshClient();
         return;
+      }
+      // Do not leave the previous enrollment visible under the new URL.
+      if (clientDataRequest().section === "application") {
+        const main = app.querySelector("#main");
+        if (main) {
+          main.setAttribute("aria-busy", "true");
+          main.innerHTML =
+            '<p class="portal-loading" role="status">Loading enrollment details…</p>';
+        }
       }
     }
     // A private response must retain its captured scope through actor assignment,
