@@ -4,7 +4,7 @@ import { AdapterError } from "../staging/config.mjs";
 import { bounded, budgets } from "../staging/bounded.mjs";
 export const databaseTarget = Object.freeze({
   projectRef: "xfcbixkbsvemrykzzmcl",
-  vercelProjectId: "prj_IMoiTumiITMhNnhcA0xYaNL1JtkY",
+  vercelProjectId: "prj_FOm0TMi4hMP1EH7nVpSFeX3gHYzZ",
   environmentId: "portal-v2-sandbox",
   host: "aws-0-us-east-2.pooler.supabase.com",
   port: 6543,

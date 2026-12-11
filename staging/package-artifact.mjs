@@ -251,7 +251,7 @@ export function buildArtifact({ sourceRoot, destination, sourceCommit }) {
         : null,
     },
     permittedDestination: {
-      vercelProjectId: "prj_IMoiTumiITMhNnhcA0xYaNL1JtkY",
+      vercelProjectId: "prj_FOm0TMi4hMP1EH7nVpSFeX3gHYzZ",
       teamSlug: "phorzen-s-projects",
       supabaseProjectRef: "xfcbixkbsvemrykzzmcl",
     },

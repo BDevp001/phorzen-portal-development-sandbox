@@ -4,7 +4,7 @@
 export const verifiedRuntimeTarget = Object.freeze({
   enabled: false,
   projectRef: "xfcbixkbsvemrykzzmcl",
-  vercelProjectId: "prj_IMoiTumiITMhNnhcA0xYaNL1JtkY",
+  vercelProjectId: "prj_FOm0TMi4hMP1EH7nVpSFeX3gHYzZ",
   environmentId: "portal-v2-sandbox",
   origin: null,
   verificationReference: null,
