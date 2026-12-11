@@ -3,10 +3,10 @@ import { databaseCa } from "./database-ca.mjs";
 import { AdapterError } from "../staging/config.mjs";
 import { bounded, budgets } from "../staging/bounded.mjs";
 export const databaseTarget = Object.freeze({
-  projectRef: "ndwwafbngriretzxavkm",
+  projectRef: "xfcbixkbsvemrykzzmcl",
   vercelProjectId: "prj_IMoiTumiITMhNnhcA0xYaNL1JtkY",
   environmentId: "portal-v2-sandbox",
-  host: "aws-0-us-west-1.pooler.supabase.com",
+  host: "aws-0-us-east-2.pooler.supabase.com",
   port: 6543,
   role: "portal_staging_runtime",
   database: "postgres",

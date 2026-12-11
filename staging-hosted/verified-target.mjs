@@ -3,7 +3,7 @@
 // A request, Host header or browser setting cannot activate this file.
 export const verifiedRuntimeTarget = Object.freeze({
   enabled: false,
-  projectRef: "ndwwafbngriretzxavkm",
+  projectRef: "xfcbixkbsvemrykzzmcl",
   vercelProjectId: "prj_IMoiTumiITMhNnhcA0xYaNL1JtkY",
   environmentId: "portal-v2-sandbox",
   origin: null,

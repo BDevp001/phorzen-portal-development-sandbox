@@ -12,13 +12,13 @@
       }
     },
     "supabaseTest": {
-      "placeValuesIn": "Vercel project settings > Environment Variables",
+      "placeValuesIn": "Approved Vercel TEST environment > Environment Variables",
       "variables": {
-        "PORTAL_DATABASE_URL": "postgresql://<db-user>:<url-encoded-password>@<test-pooler-host>:<pooler-port>/postgres",
-        "PORTAL_SUPABASE_PUBLISHABLE_KEY": "<Supabase TEST publishable key>",
-        "PORTAL_SUPABASE_SERVER_SECRET": "<Supabase TEST server secret>"
+        "PORTAL_DATABASE_URL": "postgresql://portal_staging_runtime.xfcbixkbsvemrykzzmcl:<url-encoded-runtime-role-password>@aws-0-us-east-2.pooler.supabase.com:6543/postgres?sslmode=verify-full",
+        "PORTAL_SUPABASE_PUBLISHABLE_KEY": "<Supabase TEST sb_publishable_ key>",
+        "PORTAL_SUPABASE_SERVER_SECRET": "<Supabase TEST sb_secret_ key>"
       },
-      "note": "Used by the hosted backend. npm run dev uses local PostgreSQL."
+      "note": "Example for the pinned shared transaction pooler in staging-hosted/pg-provider.mjs. Store actual values in the approved TEST hosting environment after owner review. npm run dev uses local PostgreSQL."
     }
   }
 }

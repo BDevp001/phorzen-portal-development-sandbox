@@ -43,14 +43,32 @@ All records this project adds are synthetic. Keep local PostgreSQL bound to loop
 
 `npm run vercel-build` packages the portal UI and checks the hosted API source.
 The Git build uses a disabled hosted target until the owner approves a release
-for the verified TEST origin. Use `scripts/package-hosted-release.mjs` with the
-owner-reviewed attestation for that exact commit. Keep server settings in the
-TEST hosting environment: `PORTAL_DATABASE_URL`,
-`PORTAL_SUPABASE_PUBLISHABLE_KEY`, and `PORTAL_SUPABASE_SERVER_SECRET`.
+for the verified TEST origin. Local development uses local PostgreSQL.
 
-The hosted portal signs in through Supabase Auth. A designated synthetic user
-must already exist in the TEST project and have a server-managed actor and
-practice binding. The local demo identities cannot sign in to hosted TEST.
-The current portal has no public registration route. Database and storage
-checks use the TEST schema, tenant policies, and the private
-`portal-staging-private` bucket.
+For an owner-approved hosted TEST setup, follow the example in
+[`local-db.config.json`](local-db.config.json) and set these variables in the
+approved Vercel TEST environment:
+
+- `PORTAL_DATABASE_URL` uses the shared transaction pooler on port `6543` and
+  the username `portal_staging_runtime.<test-project-ref>`. Use the pooler host
+  and project reference pinned in
+  [`staging-hosted/pg-provider.mjs`](staging-hosted/pg-provider.mjs) and
+  percent-encode the runtime role password. The app verifies the TLS certificate
+  and hostname with a pinned Supabase CA.
+- `PORTAL_SUPABASE_PUBLISHABLE_KEY` uses the TEST project's `sb_publishable_` key.
+- `PORTAL_SUPABASE_SERVER_SECRET` uses the same project's `sb_secret_` key.
+  Keep the secret and database URL in server-side Vercel settings.
+
+The TEST project also needs the restricted database role, the portal schema and
+tenant policies, the environment sentinel and synthetic runtime snapshot, and
+the private `portal-staging-private` bucket. For sign-in, provision a designated
+synthetic Supabase Auth user with a server-managed actor and practice binding.
+The owner-reviewed release attestation for the exact commit and verified TEST
+origin is required by `scripts/package-hosted-release.mjs`.
+
+### Hosted target verification
+
+The Supabase TEST project is `xfcbixkbsvemrykzzmcl`. Confirm the Vercel
+Project ID in **Settings → General** and the exact protected HTTPS TEST URL
+before approving a release. The target check also compares both project IDs
+against the database environment sentinel.
