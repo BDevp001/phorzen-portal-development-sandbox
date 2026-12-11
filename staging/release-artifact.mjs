@@ -8,6 +8,8 @@ import {
 } from "./package-artifact.mjs";
 import { createHostedRuntime } from "../staging-hosted/runtime.mjs";
 import { databaseTarget } from "../staging-hosted/pg-provider.mjs";
+// Set after the owner approves a reviewed release for the current TEST target.
+const approvedCloudReference = null;
 const fail = (code) => {
   throw Error(code);
 };
@@ -40,8 +42,8 @@ export function releaseTarget(attestation, sourceCommit) {
   if (containsPackageSecret(JSON.stringify(attestation)))
     fail("RELEASE_ATTESTATION_SECRET_SHAPE");
   if (
-    attestation.cloudApprovalReference !==
-      "Sentinel_d94519b98adc81918e2717363162ffd1" ||
+    !reference(approvedCloudReference) ||
+    attestation.cloudApprovalReference !== approvedCloudReference ||
     !reference(attestation.codeReviewReference)
   )
     fail("RELEASE_APPROVAL_REQUIRED");
@@ -49,7 +51,7 @@ export function releaseTarget(attestation, sourceCommit) {
   if (
     !metadata ||
     metadata.accountEmail !== "fahad@phorzen.com" ||
-    metadata.teamSlug !== "phorzen-s-projects" ||
+    metadata.teamSlug !== "phorzen-onboarding-sandbox" ||
     metadata.vercelAuthenticationVerified !== true ||
     !reference(metadata.verificationReference)
   )
@@ -182,7 +184,7 @@ export function verifyReleaseArtifact(path) {
       metadata: {
         ...target,
         accountEmail: "fahad@phorzen.com",
-        teamSlug: "phorzen-s-projects",
+        teamSlug: "phorzen-onboarding-sandbox",
       },
     },
     manifest.sourceCommit,

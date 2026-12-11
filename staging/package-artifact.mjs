@@ -33,7 +33,7 @@ const packageJson = {
 };
 const vercelJson = {
   version: 2,
-  name: "phorzen-onboarding-v2-sandbox",
+  name: "phorzen-portal-development-sandbox",
   framework: null,
   buildCommand: "node scripts/check-artifact.mjs",
   outputDirectory: "static",
@@ -252,7 +252,7 @@ export function buildArtifact({ sourceRoot, destination, sourceCommit }) {
     },
     permittedDestination: {
       vercelProjectId: "prj_FOm0TMi4hMP1EH7nVpSFeX3gHYzZ",
-      teamSlug: "phorzen-s-projects",
+      teamSlug: "phorzen-onboarding-sandbox",
       supabaseProjectRef: "xfcbixkbsvemrykzzmcl",
     },
     readyForPortalUse: false,
