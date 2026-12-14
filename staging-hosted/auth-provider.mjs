@@ -21,6 +21,7 @@ export const syntheticAuthEmails = Object.freeze([
   "portal-v2-maya@synthetic.invalid",
   "portal-v2-noah@synthetic.invalid",
   "portal-v2-admin@synthetic.invalid",
+  "clinic1@synthetic.invalid",
 ]);
 export function createSupabaseAuth({
   projectRef,
