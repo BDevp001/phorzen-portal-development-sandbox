@@ -99,8 +99,9 @@ export async function createHostedComposition({
         await Promise.allSettled([dataPool.close(), authPool.close()]);
       },
     };
-  } catch {
+  } catch (error) {
     await Promise.allSettled([dataPool?.close(), authPool?.close()]);
+    if (error instanceof AdapterError) throw error;
     throw new AdapterError("HOSTED_COMPOSITION_UNAVAILABLE");
   }
 }

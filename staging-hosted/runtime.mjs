@@ -3,6 +3,14 @@ import { unavailable } from "../staging/handler.mjs";
 import { databaseTarget } from "./pg-provider.mjs";
 import { serviceOrigin } from "./http.mjs";
 import { createHostedComposition } from "./composition.mjs";
+const startupDiagnosticCodes = new Set([
+  "DATABASE_CONFIGURATION_INVALID",
+  "HOSTED_PROVIDER_CONFIGURATION_MISSING",
+  "INSECURE_TLS_CONFIGURATION",
+  "PUBLISHABLE_AUTH_KEY_REQUIRED",
+  "SERVER_ONLY_STORAGE_KEY_REQUIRED",
+]);
+
 export function createHostedRuntime({
   target,
   readSetting,
@@ -78,8 +86,15 @@ export function createHostedRuntime({
       let app;
       try {
         app = await started;
-      } catch {
-        if (boot === started) boot = null;
+      } catch (error) {
+        if (boot === started) {
+          boot = null;
+          const code =
+            error instanceof AdapterError && startupDiagnosticCodes.has(error.code)
+              ? error.code
+              : "HOSTED_COMPOSITION_UNAVAILABLE";
+          console.warn("Hosted startup failed", code);
+        }
         return unavailable();
       }
       try {
