@@ -50,7 +50,7 @@ export function releaseTarget(attestation, sourceCommit) {
   const metadata = attestation.metadata;
   if (
     !metadata ||
-    metadata.accountEmail !== "fahad@phorzen.com" ||
+    metadata.accountEmail !== "fahad@aurixpk.com" ||
     metadata.teamSlug !== "phorzen-onboarding-sandbox" ||
     metadata.vercelAuthenticationVerified !== true ||
     !reference(metadata.verificationReference)
@@ -183,7 +183,7 @@ export function verifyReleaseArtifact(path) {
       codeReviewReference: target?.reviewReference,
       metadata: {
         ...target,
-        accountEmail: "fahad@phorzen.com",
+        accountEmail: "fahad@aurixpk.com",
         teamSlug: "phorzen-onboarding-sandbox",
       },
     },
