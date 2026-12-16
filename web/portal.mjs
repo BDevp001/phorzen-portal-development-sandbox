@@ -2859,15 +2859,38 @@ function showLocalDocumentForm(
     requested = state.clientData?.documents?.find(
       (d) => d.id === requirementId,
     ),
-    recordId = requested?.id ?? localId("b6000000");
+    recordId = requested?.id ?? localId("b6000000"),
+    documentSizeLimit = state.health?.features?.documentSizeLimit;
   open(
     replaceExisting
       ? "Replace required document"
       : requested
         ? "Upload the required document"
         : "Upload a document",
-    `<form id="local-document-form" class="portal-form"><input type="hidden" name="recordId" value="${esc(recordId)}"><input type="hidden" name="requirementId" value="${esc(requested?.id ?? "")}"><input type="hidden" name="replace" value="${replaceExisting ? "true" : "false"}"><p>Accepted format: UTF-8 .txt · max 20 KB.</p>${requested ? `<p class="c6-sheet-context">${esc(requested.name)} · ${replaceExisting ? "The new file replaces the saved copy and returns this same record to review." : "This upload updates the required record and keeps its provider relation."}</p><input type="hidden" name="providerId" value="${esc(requested.providerId)}"><p class="c6-footnote">Provider: ${esc(requested.provider ?? "Clinic provider")}</p>` : `<label for="local-doc-provider">Provider</label><select id="local-doc-provider" name="providerId" required>${providers.map((p) => `<option value="${esc(p.id)}" ${p.id === providerId ? "selected" : ""}>${esc(p.name)}</option>`).join("")}</select>`}<label for="local-doc-file">Text file (.txt)</label><input id="local-doc-file" name="file" type="file" accept="text/plain,.txt" required><details class="c6-sheet-detail"><summary>Add a comment (optional)</summary><label for="local-doc-comment">Comment</label><textarea id="local-doc-comment" name="comment" maxlength="1000" rows="3"></textarea></details><progress id="local-upload-progress" max="3" value="0" aria-label="Upload and refresh progress"></progress><p id="local-upload-stage" class="local-upload-stage" role="status" aria-live="polite"></p><p id="local-form-error" role="alert"></p><button type="submit" class="c6-primary"><span class="local-upload-spinner" data-local-upload-spinner hidden aria-hidden="true"></span><span data-local-upload-label>${replaceExisting ? "Replace and send for review" : requested ? "Upload and update required record" : "Upload document"}</span></button></form>`,
+    `<form id="local-document-form" class="portal-form"><input type="hidden" name="recordId" value="${esc(recordId)}"><input type="hidden" name="requirementId" value="${esc(requested?.id ?? "")}"><input type="hidden" name="replace" value="${replaceExisting ? "true" : "false"}"><p>${documentSizeLimit ? "PDF, PNG, JPG or UTF-8 TXT · up to 2 MB." : "Accepted format: UTF-8 .txt · max 20 KB."}</p>${requested ? `<p class="c6-sheet-context">${esc(requested.name)} · ${replaceExisting ? "The new file replaces the saved copy and returns this same record to review." : "This upload updates the required record and keeps its provider relation."}</p><input type="hidden" name="providerId" value="${esc(requested.providerId)}"><p class="c6-footnote">Provider: ${esc(requested.provider ?? "Clinic provider")}</p>` : `<label for="local-doc-provider">Provider</label><select id="local-doc-provider" name="providerId" required>${providers.map((p) => `<option value="${esc(p.id)}" ${p.id === providerId ? "selected" : ""}>${esc(p.name)}</option>`).join("")}</select>`}<label for="local-doc-file">Document file</label><input id="local-doc-file" name="file" type="file" accept="${documentSizeLimit ? ".pdf,.png,.jpg,.jpeg,.txt" : "text/plain,.txt"}" required><details class="c6-sheet-detail"><summary>Add a comment (optional)</summary><label for="local-doc-comment">Comment</label><textarea id="local-doc-comment" name="comment" maxlength="1000" rows="3"></textarea></details><progress id="local-upload-progress" max="3" value="0" aria-label="Upload and refresh progress"></progress><p id="local-upload-stage" class="local-upload-stage" role="status" aria-live="polite"></p><p id="local-form-error" role="alert"></p><button type="submit" class="c6-primary"><span class="local-upload-spinner" data-local-upload-spinner hidden aria-hidden="true"></span><span data-local-upload-label>${replaceExisting ? "Replace and send for review" : requested ? "Upload and update required record" : "Upload document"}</span></button></form>`,
   );
+}
+async function downloadClientDocument(response, owns) {
+  const extension = {
+    "application/pdf": "pdf",
+    "image/png": "png",
+    "image/jpeg": "jpg",
+  }[response.headers.get("content-type")?.split(";")[0]];
+  if (!extension) return false;
+  const blob = await response.blob();
+  if (!owns()) return true;
+  const link = document.createElement("a");
+  const url = URL.createObjectURL(blob);
+  link.href = url;
+  link.download =
+    response.headers
+      .get("content-disposition")
+      ?.match(/filename="([^"]+)"/)?.[1] ?? "document." + extension;
+  document.body.append(link);
+  link.click();
+  link.remove();
+  setTimeout(() => URL.revokeObjectURL(url), 1000);
+  return true;
 }
 async function uploadLocalDocument(data, onRefresh) {
   await api("/api/client-data/documents", { method: "POST", data });
@@ -3668,13 +3691,28 @@ document.addEventListener(
       if (stage)
         stage.textContent = "Step 1 of 3 · Checking the selected file…";
       if (progress) progress.value = 1;
-      if (!file)
-        throw Object.assign(Error("Choose a valid .txt file."), {
-          code: "LOCAL_DOCUMENT_INVALID",
-        });
+      const maxBytes = state.health?.features?.documentSizeLimit;
+      if (!file || file.size < 1 || file.size > (maxBytes || 20000))
+        throw Error(
+          maxBytes
+            ? "Choose a document up to 2 MB."
+            : "Choose a valid .txt file up to 20 KB.",
+        );
       const bytes = await file.arrayBuffer();
-      validateDemoTextFile(file, bytes);
-      const content = new TextDecoder("utf-8", { fatal: true }).decode(bytes);
+      let payload;
+      if (maxBytes) {
+        if (!/\.(txt|pdf|png|jpe?g)$/i.test(file.name))
+          throw Error("Choose a PDF, PNG, JPG or TXT file.");
+        const chunks = [],
+          fileBytes = new Uint8Array(bytes);
+        for (let offset = 0; offset < fileBytes.length; offset += 16384)
+          chunks.push(
+            String.fromCharCode(...fileBytes.subarray(offset, offset + 16384)),
+          );
+        payload = { contentBase64: btoa(chunks.join("")) };
+      } else {
+        payload = { content: validateDemoTextFile(file, bytes) };
+      }
       const values = Object.fromEntries(new FormData(form));
       if (stage)
         stage.textContent = "Step 2 of 3 · Uploading file and saving document…";
@@ -3689,7 +3727,7 @@ document.addEventListener(
           name: file.name,
           providerId: values.providerId,
           comment: values.comment,
-          content,
+          ...payload,
           replace: values.replace === "true",
         },
         () => {
@@ -3915,6 +3953,13 @@ document.addEventListener(
             Error("The saved synthetic file could not be opened."),
             { code: "LOCAL_RECORD_NOT_FOUND" },
           );
+        if (
+          await downloadClientDocument(
+            response,
+            () => ownsRead(owner) && state.session === session,
+          )
+        )
+          return;
         const content = await response.text();
         if (!ownsRead(owner) || state.session !== session) return;
         open(
@@ -5004,8 +5049,13 @@ document.addEventListener("click", async (event) => {
           { credentials: "same-origin", cache: "no-store", redirect: "error" },
         );
         if (!owns() || !b.isConnected) return;
+        if (!response.ok)
+          throw Error("The assigned practice file could not be opened.");
         if (
-          !response.ok ||
+          await downloadClientDocument(response, () => owns() && b.isConnected)
+        )
+          return;
+        if (
           response.headers.get("content-type")?.split(";")[0] !== "text/plain"
         )
           throw Error("The assigned practice file could not be opened.");

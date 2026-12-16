@@ -44,13 +44,15 @@ BEGIN
   END IF;
 
   IF document_id IS NULL OR object_version IS NULL
-    OR uploaded_name IS NULL OR uploaded_name !~ '^synthetic-[a-zA-Z0-9_.-]+\.txt$'
+    OR uploaded_name IS NULL OR uploaded_name !~* '^.+\.(txt|pdf|png|jpe?g)$'
+    OR uploaded_name ~ '[[:cntrl:]/]'
+    OR pg_catalog.strpos(uploaded_name, pg_catalog.chr(92)) > 0
     OR pg_catalog.length(uploaded_name) > 160
     OR upload_note IS NULL OR pg_catalog.length(upload_note) > 1020
     OR required_document IS NULL OR replace_existing IS NULL
     OR (replace_existing AND NOT required_document)
   THEN
-    RAISE EXCEPTION 'Invalid synthetic document' USING ERRCODE = '22023';
+    RAISE EXCEPTION 'Invalid client document' USING ERRCODE = '22023';
   END IF;
 
   document_path := 'portal-v2-sandbox/' || subject_id || '/' || subject_id ||

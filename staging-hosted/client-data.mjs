@@ -5,6 +5,7 @@ import { AdapterError, digest } from "../staging/config.mjs";
 import { bounded } from "../staging/bounded.mjs";
 import { buildClientDataResponse } from "../staging/client-data-contract.mjs";
 import { serviceOrigin } from "./http.mjs";
+import { decodeDocument, documentSizeLimit } from "./document-files.mjs";
 const clientObjectKey = (key, base) =>
   typeof key === "string" &&
   (key === base ||
@@ -45,6 +46,7 @@ export function createSupabaseClientData({
   milliseconds = 2500,
   objects,
   pool,
+  standardDocuments = false,
 }) {
   if (!/^sb_publishable_[A-Za-z0-9_-]{8,200}$/.test(publishableKey ?? ""))
     fail("PUBLISHABLE_DATA_KEY_REQUIRED");
@@ -246,6 +248,7 @@ export function createSupabaseClientData({
   }
   return {
     kind: "supabase-rls",
+    ...(standardDocuments ? { documentSizeLimit } : {}),
     async probe() {
       return { ready: true, code: "CLIENT_DATA_PROVIDER_READY" };
     },
@@ -846,28 +849,29 @@ export function createSupabaseClientData({
           : null,
         replace = input?.replace === true,
         name = asText(input?.name, "name", 160),
-        comment = asText(input?.comment, "comment", 1000, { optional: true }),
-        content = input?.content;
+        comment = asText(input?.comment, "comment", 1000, { optional: true });
       if (
         (requirementId && requirementId !== recordId) ||
         (replace && !requirementId)
       )
         fail("LOCAL_INPUT_INVALID", 400);
       if (
-        !/^synthetic-[a-zA-Z0-9_.-]+\.txt$/.test(name) ||
-        typeof content !== "string" ||
-        !content.startsWith("SYNTHETIC") ||
-        content !== content.trim() ||
-        Buffer.byteLength(content, "utf8") < 1 ||
-        Buffer.byteLength(content, "utf8") > 20000
+        !standardDocuments &&
+        (!/^synthetic-[a-zA-Z0-9_.-]+\.txt$/.test(name) ||
+          typeof input?.content !== "string" ||
+          !input.content.startsWith("SYNTHETIC") ||
+          input.content !== input.content.trim() ||
+          Buffer.byteLength(input.content, "utf8") > 20000)
       )
         fail("LOCAL_DOCUMENT_INVALID", 400);
-      const bytes = new TextEncoder().encode(content),
+      const { bytes, contentType } = decodeDocument(name, input),
         expectedDigest = digest(bytes),
         baseKey = `portal-v2-sandbox/${principal.subject}/${clientId}/${recordId}`,
         staffNote = comment
           ? `Client upload note: ${comment}`
-          : "Synthetic local upload; no external delivery occurred.";
+          : standardDocuments
+            ? "Client uploaded this document."
+            : "Synthetic local upload; no external delivery occurred.";
       const providers = await rows(
         "providers",
         "id",
@@ -899,7 +903,9 @@ export function createSupabaseClientData({
       ) {
         let previous;
         try {
-          previous = await objects.read({ objectKey: prior.file_path, signal });
+          previous = (
+            await objects.readDocument({ objectKey: prior.file_path, signal })
+          ).bytes;
         } catch (error) {
           if (!replace || error.status !== 404) throw error;
         }
@@ -931,7 +937,14 @@ export function createSupabaseClientData({
       await principal.revalidateSession();
       const version = randomUUID(),
         objectKey = `${baseKey}/${version}`;
-      await objects.put({ objectKey, bytes, expectedDigest, signal });
+      await objects.put({
+        objectKey,
+        bytes,
+        expectedDigest,
+        contentType,
+        document: standardDocuments,
+        signal,
+      });
       let saved;
       try {
         await principal.revalidateSession();
@@ -1003,14 +1016,15 @@ export function createSupabaseClientData({
       if (items.length !== 1 || !clientObjectKey(items[0].file_path, baseKey))
         fail("LOCAL_RECORD_NOT_FOUND", 404);
       await principal.revalidateSession();
-      const bytes = await objects.read({
+      const file = await objects.readDocument({
         objectKey: items[0].file_path,
         signal,
       });
       await principal.revalidateSession();
       return {
         name: items[0].document_name,
-        content: Buffer.from(bytes).toString("utf8"),
+        content: file.bytes,
+        contentType: file.contentType,
       };
     },
   };

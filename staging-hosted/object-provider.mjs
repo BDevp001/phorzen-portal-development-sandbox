@@ -7,6 +7,11 @@ import {
   responseBytes,
   rejectResponse,
 } from "./http.mjs";
+import {
+  documentSizeLimit,
+  documentTypes,
+  validateDocumentBytes,
+} from "./document-files.mjs";
 const bucket = "portal-staging-private",
   limit = 20000;
 const fail = (code, status = 503) => {
@@ -51,21 +56,34 @@ export function createSupabaseObjects({
   )
     fail("SERVER_ONLY_STORAGE_KEY_REQUIRED");
   const http = serviceHttp({ key: serverKey, fetchImpl, milliseconds });
-  async function privateBucket(signal) {
+  async function privateBucket(signal, contentType = "text/plain") {
     const r = await http("/storage/v1/bucket/" + bucket, { signal });
     if (r.status !== 200) rejectResponse(r, "PRIVATE_BUCKET_UNAVAILABLE");
     const b = await responseJson(r, { signal, milliseconds });
+    const allowed = b.allowed_mime_types;
+    const oldTextOnly =
+      b.file_size_limit === limit &&
+      Array.isArray(allowed) &&
+      allowed.length === 1 &&
+      allowed[0] === "text/plain";
+    const expandedTypes = [...new Set(Object.values(documentTypes))];
+    const documents =
+      b.file_size_limit === documentSizeLimit &&
+      Array.isArray(allowed) &&
+      allowed.length === expandedTypes.length &&
+      expandedTypes.every((type) => allowed.includes(type));
     if (
       b.id !== bucket ||
       b.public !== false ||
-      b.file_size_limit !== limit ||
-      !Array.isArray(b.allowed_mime_types) ||
-      b.allowed_mime_types.length !== 1 ||
-      b.allowed_mime_types[0] !== "text/plain"
+      (!oldTextOnly && !documents) ||
+      !allowed.includes(contentType)
     )
       fail("PRIVATE_BUCKET_POLICY_MISMATCH");
   }
-  async function read({ bucket: requested = bucket, objectKey, signal }) {
+  async function readObject(
+    { bucket: requested = bucket, objectKey, signal },
+    document = false,
+  ) {
     if (requested !== bucket) fail("INVALID_PRIVATE_BUCKET", 400);
     const path = keyPath(objectKey);
     await privateBucket(signal);
@@ -79,17 +97,31 @@ export function createSupabaseObjects({
         "PRIVATE_OBJECT_UNAVAILABLE",
         r.status === 404 ? 404 : 503,
       );
-    if (r.headers.get("content-type")?.split(";")[0] !== "text/plain")
+    const contentType = r.headers.get("content-type")?.split(";")[0];
+    if (
+      document
+        ? !Object.values(documentTypes).includes(contentType)
+        : contentType !== "text/plain"
+    )
       rejectResponse(r, "PRIVATE_OBJECT_TYPE_MISMATCH");
-    return new Uint8Array(
-      canonical(await responseBytes(r, limit, { signal, milliseconds })),
-    );
+    const bytes = await responseBytes(r, document ? documentSizeLimit : limit, {
+      signal,
+      milliseconds,
+    });
+    return {
+      bytes: new Uint8Array(
+        document ? validateDocumentBytes(bytes, contentType) : canonical(bytes),
+      ),
+      contentType,
+    };
   }
+  const read = async (input) => (await readObject(input)).bytes;
   return {
     kind: "storage",
     projectRef: databaseTarget.projectRef,
     private: true,
     read,
+    readDocument: (input) => readObject(input, true),
     async head(input) {
       const bytes = await read(input);
       return {
@@ -108,33 +140,45 @@ export function createSupabaseObjects({
       objectKey,
       bytes,
       expectedDigest,
+      contentType = "text/plain",
+      document = false,
       signal,
     }) {
       if (requested !== bucket) fail("INVALID_PRIVATE_BUCKET", 400);
+      if (!document && contentType !== "text/plain")
+        fail("SYNTHETIC_OBJECT_REQUIRED", 415);
       const path = keyPath(objectKey),
-        body = canonical(bytes);
+        body = document
+          ? validateDocumentBytes(bytes, contentType)
+          : canonical(bytes);
       if (digest(body) !== expectedDigest)
         fail("PRIVATE_OBJECT_DIGEST_MISMATCH", 409);
-      await privateBucket(signal);
+      await privateBucket(signal, contentType);
       const r = await http("/storage/v1/object/" + bucket + "/" + path, {
         method: "POST",
         body,
-        contentType: "text/plain",
+        contentType,
         extraHeaders: { "x-upsert": "false", "Cache-Control": "no-store" },
         signal,
       });
       if (r.status === 409) {
         r.body?.cancel().catch(() => {});
-        const prior = await read({ objectKey, signal });
-        if (digest(prior) !== expectedDigest)
+        const prior = await readObject({ objectKey, signal }, document);
+        if (
+          prior.contentType !== contentType ||
+          digest(prior.bytes) !== expectedDigest
+        )
           fail("IMMUTABLE_OBJECT_CONFLICT", 409);
         return { stored: true, replayed: true, digest: expectedDigest };
       }
       if (![200, 201].includes(r.status))
         rejectResponse(r, "PRIVATE_UPLOAD_UNCONFIRMED");
       r.body?.cancel().catch(() => {});
-      const saved = await read({ objectKey, signal });
-      if (digest(saved) !== expectedDigest)
+      const saved = await readObject({ objectKey, signal }, document);
+      if (
+        saved.contentType !== contentType ||
+        digest(saved.bytes) !== expectedDigest
+      )
         fail("PRIVATE_OBJECT_DIGEST_MISMATCH", 409);
       return { stored: true, replayed: false, digest: expectedDigest };
     },

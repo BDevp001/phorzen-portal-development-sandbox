@@ -320,27 +320,16 @@ export function createSupabaseStaffData({
       if (found.length !== 1 || !ids.includes(row.client_id) || !expectedPath)
         fail("STAFF_DOCUMENT_NOT_FOUND", 404);
       await principal.revalidateSession();
-      let bytes;
-      try {
-        bytes = await objects.read({
-          bucket: "portal-staging-private",
-          objectKey: row.file_path,
-          signal,
-        });
-      } catch (error) {
-        if (error instanceof AdapterError) throw error;
-        fail("STAFF_DOCUMENT_UNAVAILABLE");
-      }
-      const content = Buffer.from(bytes).toString("utf8");
-      if (
-        !Buffer.from(content, "utf8").equals(Buffer.from(bytes)) ||
-        !content.startsWith("SYNTHETIC") ||
-        content !== content.trim() ||
-        Buffer.byteLength(content, "utf8") > 20000
-      )
-        fail("STAFF_DOCUMENT_UNAVAILABLE");
+      const file = await objects.readDocument({
+        objectKey: row.file_path,
+        signal,
+      });
       await principal.revalidateSession();
-      return { name: row.document_name, content };
+      return {
+        name: row.document_name,
+        content: file.bytes,
+        contentType: file.contentType,
+      };
     },
     async reviewDocument(principal, value, input, { token, signal } = {}) {
       await principal.revalidateSession();

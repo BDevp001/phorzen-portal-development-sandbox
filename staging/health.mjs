@@ -117,6 +117,9 @@ export function createHealth({
         syntheticTextUpload: ready,
         realDocuments: false,
         clientData: clientDataReady,
+        ...(clientDataReady && clientData.documentSizeLimit
+          ? { documentSizeLimit: clientData.documentSizeLimit }
+          : {}),
       },
       ...(clientDataReady
         ? { clientData: true, clientDataMode: clientData.kind ?? "configured" }

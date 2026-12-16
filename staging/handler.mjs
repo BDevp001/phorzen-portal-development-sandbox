@@ -17,7 +17,36 @@ const json = (status, body, extra = {}) =>
     status,
     headers: { ...headers, ...extra },
   });
-async function body(request) {
+function documentResponse(file) {
+  const mime = file.contentType ?? "text/plain";
+  const extension = {
+    "application/pdf": "pdf",
+    "image/png": "png",
+    "image/jpeg": "jpg",
+    "text/plain": "txt",
+  }[mime];
+  if (!extension) throw new AdapterError("PRIVATE_OBJECT_TYPE_MISMATCH");
+  const filename = file.name.replace(/[^a-zA-Z0-9 ._-]/g, "_");
+  const name =
+    mime === "text/plain" ||
+    filename.toLowerCase().endsWith("." + extension) ||
+    (extension === "jpg" && filename.toLowerCase().endsWith(".jpeg"))
+      ? filename
+      : filename + "." + extension;
+  return new Response(file.content, {
+    headers: {
+      ...headers,
+      "Content-Type":
+        mime === "text/plain" ? "text/plain; charset=utf-8" : mime,
+      "Content-Disposition":
+        (mime === "text/plain" ? "inline" : "attachment") +
+        '; filename="' +
+        name +
+        '"',
+    },
+  });
+}
+async function body(request, limit = 40000) {
   if (request.headers.get("content-type") !== "application/json")
     throw new AdapterError("JSON_REQUIRED", 415);
   const reader = request.body?.getReader();
@@ -29,7 +58,7 @@ async function body(request) {
       const r = await reader.read();
       if (r.done) break;
       bytes += r.value.byteLength;
-      if (bytes > 40000) {
+      if (bytes > limit) {
         await reader.cancel();
         throw new AdapterError("COMMAND_TOO_LARGE", 413);
       }
@@ -102,14 +131,7 @@ export function createHandler({
           clientDocument[1],
           { token: accessToken(request), signal: request.signal },
         );
-        const fileName = file.name.replace(/["\\\r\n]/g, "_");
-        return new Response(file.content, {
-          headers: {
-            ...headers,
-            "Content-Type": "text/plain; charset=utf-8",
-            "Content-Disposition": `inline; filename="${fileName}"`,
-          },
-        });
+        return documentResponse(file);
       }
       const clientSupport = url.pathname.match(
         /^\/api\/client-data\/support\/([0-9a-f-]{36})$/i,
@@ -209,7 +231,11 @@ export function createHandler({
         (url.pathname === "/api/client-data/documents" || clientSupport)
       ) {
         if (!clientData) throw new AdapterError("CLIENT_DATA_UNAVAILABLE");
-        const input = await body(request),
+        const uploadLimit =
+          !clientSupport && clientData.documentSizeLimit
+            ? Math.ceil(clientData.documentSizeLimit / 3) * 4 + 4096
+            : undefined;
+        const input = await body(request, uploadLimit),
           ctx = { token: accessToken(request), signal: request.signal };
         const saved = clientSupport
           ? await clientData.appendSupportComment(
@@ -256,18 +282,11 @@ export function createHandler({
         )
           throw new AdapterError("STAFF_SCOPE_REQUIRED", 403);
         const file = await staffData.readDocument(
-            principal,
-            staffDocument[1],
-            ctx,
-          ),
-          fileName = file.name.replace(/["\\\r\n]/g, "_");
-        return new Response(file.content, {
-          headers: {
-            ...headers,
-            "Content-Type": "text/plain; charset=utf-8",
-            "Content-Disposition": `inline; filename="${fileName}"`,
-          },
-        });
+          principal,
+          staffDocument[1],
+          ctx,
+        );
+        return documentResponse(file);
       }
       if (request.method === "POST" && staffSupport) {
         const ctx = { token: accessToken(request), signal: request.signal };

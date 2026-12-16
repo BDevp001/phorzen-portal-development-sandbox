@@ -27,13 +27,14 @@ export async function createHostedComposition({
     throw new AdapterError("UNVERIFIED_HOSTED_TARGET");
   if (typeof readSetting !== "function")
     throw new AdapterError("SERVER_CONFIGURATION_REQUIRED");
-  let databaseUrl, publishableKey, serverKey;
+  let databaseUrl, publishableKey, serverKey, standardDocuments;
   try {
     if (readSetting("NODE_TLS_REJECT_UNAUTHORIZED") === "0")
       throw new AdapterError("INSECURE_TLS_CONFIGURATION");
     databaseUrl = readSetting("PORTAL_DATABASE_URL");
     publishableKey = readSetting("PORTAL_SUPABASE_PUBLISHABLE_KEY");
     serverKey = readSetting("PORTAL_SUPABASE_SERVER_SECRET");
+    standardDocuments = readSetting("PORTAL_STANDARD_DOCUMENT_UPLOADS") === "1";
   } catch (e) {
     if (e instanceof AdapterError) throw e;
     throw new AdapterError("HOSTED_PROVIDER_CONFIGURATION_MISSING");
@@ -71,6 +72,7 @@ export async function createHostedComposition({
       clientData = createSupabaseClientData({
         objects,
         pool: dataPool,
+        standardDocuments,
         publishableKey,
         fetchImpl,
         milliseconds: deadlines?.data,
