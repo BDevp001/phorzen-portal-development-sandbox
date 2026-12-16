@@ -141,7 +141,7 @@ export function createIdentityBoundary({
       sessionId: claims.session_id,
       issuer: config.issuer,
       revalidateSession,
-      readCacheUntil: Math.min(claims.exp, claims.iat + 300) * 1000,
+      sessionExpiresAt: claims.exp * 1000,
     });
   };
 }

@@ -33,6 +33,7 @@ export function createSessions({
   provider,
   identity,
   store,
+  now = () => Date.now(),
   deadlines,
 }) {
   const limits = budgets(deadlines);
@@ -75,9 +76,12 @@ export function createSessions({
       );
       // Resolve the initial workspace only after the token passes the shared identity checks.
       const current = await store.read(principal, { kind: "bootstrap" });
+      const seconds = Math.floor((principal.sessionExpiresAt - now()) / 1000);
+      if (!Number.isSafeInteger(seconds) || seconds <= 0)
+        throw new AdapterError("INVALID_SESSION", 401);
       return {
         body: { ok: true, ...current },
-        cookie: cookie(result.accessToken, 300),
+        cookie: cookie(result.accessToken, seconds),
       };
     },
     async signOut(request) {

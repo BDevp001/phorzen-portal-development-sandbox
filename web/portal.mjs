@@ -2000,9 +2000,8 @@ function installClient(bootstrap, startedAt) {
   expiryTimer = setTimeout(
     () => {
       if (state.sessionEpoch === epoch && state.session?.actor.id === actor) {
-        state.generation++;
         dialog.close();
-        login("Your private session has expired. Please sign in again.");
+        void load();
       }
     },
     Math.max(0, until.expiresAt - Date.now()),

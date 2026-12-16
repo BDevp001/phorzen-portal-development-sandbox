@@ -58,6 +58,7 @@ export async function createDeployment({
       provider: auth,
       identity,
       store,
+      ...(clock ? { now: () => Date.parse(clock.now()) } : {}),
       deadlines,
     }),
     health = createHealth({

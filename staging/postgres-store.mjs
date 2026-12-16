@@ -269,7 +269,7 @@ export class PostgresStore {
             0,
             Math.min(
               300000,
-              (principal.readCacheUntil ?? 0) - Date.parse(this.clock.now()),
+              (principal.sessionExpiresAt ?? 0) - Date.parse(this.clock.now()),
             ),
           );
           value.client = {
