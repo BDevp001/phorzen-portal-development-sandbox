@@ -16,6 +16,7 @@ export async function createDeployment({
   providers,
   clock,
   deadlines,
+  sessionMaxAgeSeconds,
 }) {
   const config = validateConfig(input, verifiedTargets);
   if (
@@ -37,6 +38,7 @@ export async function createDeployment({
     createIdentityBoundary({
       config,
       provider: auth,
+      sessionMaxAgeSeconds,
       deadlines,
       ...(clock ? { now: () => Date.parse(clock.now()) } : {}),
     }),

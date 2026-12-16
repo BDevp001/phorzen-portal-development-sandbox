@@ -17,6 +17,7 @@ export function createIdentityBoundary({
   config,
   provider,
   now = () => Date.now(),
+  sessionMaxAgeSeconds = Infinity,
   deadlines,
 }) {
   const limits = budgets(deadlines);
@@ -62,7 +63,6 @@ export function createIdentityBoundary({
     const seconds = Math.floor(now() / 1000);
     if (
       !Number.isInteger(claims.exp) ||
-      claims.exp <= seconds ||
       !Number.isInteger(claims.iat) ||
       claims.iat > seconds + 30 ||
       claims.exp <= claims.iat ||
@@ -75,6 +75,8 @@ export function createIdentityBoundary({
       !/^[0-9a-f-]{36}$/i.test(claims.session_id ?? "")
     )
       fail("INVALID_SESSION", 401);
+    const expires = Math.min(claims.exp, claims.iat + sessionMaxAgeSeconds);
+    if (expires <= seconds) fail("INVALID_SESSION", 401);
     const keys = await bounded((signal) => provider.keys({ signal }), {
       milliseconds: limits.auth,
       code: "AUTH_KEYS_TIMEOUT",
@@ -111,7 +113,7 @@ export function createIdentityBoundary({
     if (!valid) fail("INVALID_SESSION", 401);
     // JWT roles/metadata never select a domain actor, practice or privilege.
     const revalidateSession = async () => {
-      if (claims.exp <= Math.floor(now() / 1000)) fail("INVALID_SESSION", 401);
+      if (expires <= Math.floor(now() / 1000)) fail("INVALID_SESSION", 401);
       const session = await bounded(
         (signal) =>
           provider.checkSession({
@@ -141,7 +143,7 @@ export function createIdentityBoundary({
       sessionId: claims.session_id,
       issuer: config.issuer,
       revalidateSession,
-      sessionExpiresAt: claims.exp * 1000,
+      sessionExpiresAt: expires * 1000,
     });
   };
 }

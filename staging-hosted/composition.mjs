@@ -84,6 +84,7 @@ export async function createHostedComposition({
       verifiedTargets,
       clock,
       deadlines,
+      sessionMaxAgeSeconds: 15 * 60,
       providers: {
         postgres: async () => dataPool,
         auth: async () => auth,
