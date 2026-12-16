@@ -39,7 +39,9 @@ function documentResponse(file) {
       "Content-Type":
         mime === "text/plain" ? "text/plain; charset=utf-8" : mime,
       "Content-Disposition":
-        (mime === "text/plain" ? "inline" : "attachment") +
+        (mime === "text/plain" || mime === "application/pdf"
+          ? "inline"
+          : "attachment") +
         '; filename="' +
         name +
         '"',
