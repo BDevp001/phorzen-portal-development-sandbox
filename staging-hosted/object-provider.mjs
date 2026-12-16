@@ -15,7 +15,7 @@ const fail = (code, status = 503) => {
 function keyPath(objectKey) {
   if (
     typeof objectKey !== "string" ||
-    !/^portal-v2-sandbox\/[A-Za-z0-9_-]{1,100}\/[A-Za-z0-9_-]{1,100}\/[0-9a-f-]{36}$/i.test(
+    !/^portal-v2-sandbox\/[A-Za-z0-9_-]{1,100}\/[A-Za-z0-9_-]{1,100}\/[0-9a-f-]{36}(?:\/[0-9a-f-]{36})?$/i.test(
       objectKey,
     )
   )

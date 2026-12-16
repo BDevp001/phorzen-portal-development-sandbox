@@ -69,6 +69,8 @@ export async function createHostedComposition({
         milliseconds: deadlines?.storage,
       }),
       clientData = createSupabaseClientData({
+        objects,
+        pool: dataPool,
         publishableKey,
         fetchImpl,
         milliseconds: deadlines?.data,

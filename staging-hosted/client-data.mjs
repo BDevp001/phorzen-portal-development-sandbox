@@ -1,10 +1,16 @@
 // Hosted client data adapter. Called by the shared API handler and queries
 // Supabase REST with the signed-in user's JWT; it owns no browser routes/UI.
-import { AdapterError } from "../staging/config.mjs";
+import { randomUUID } from "node:crypto";
+import { AdapterError, digest } from "../staging/config.mjs";
 import { bounded } from "../staging/bounded.mjs";
 import { buildClientDataResponse } from "../staging/client-data-contract.mjs";
 import { serviceOrigin } from "./http.mjs";
-import { digest } from "../staging/config.mjs";
+const clientObjectKey = (key, base) =>
+  typeof key === "string" &&
+  (key === base ||
+    (key.startsWith(base + "/") &&
+      documentVersion.test(key.slice(base.length + 1))));
+const documentVersion = /^[a-f0-9]{8}(?:-[a-f0-9]{4}){3}-[a-f0-9]{12}$/i;
 
 const fail = (code, status = 503) => {
   throw new AdapterError(code, status);
@@ -37,6 +43,8 @@ export function createSupabaseClientData({
   publishableKey,
   fetchImpl = fetch,
   milliseconds = 2500,
+  objects,
+  pool,
 }) {
   if (!/^sb_publishable_[A-Za-z0-9_-]{8,200}$/.test(publishableKey ?? ""))
     fail("PUBLISHABLE_DATA_KEY_REQUIRED");
@@ -179,128 +187,43 @@ export function createSupabaseClientData({
       fail("CLIENT_DATA_RESPONSE_INVALID");
     return result;
   }
-  // Use the signed-in user's JWT for private Storage access so bucket policies
-  // remain active on hosted runs too.
-  async function storage(
-    method,
-    objectKey,
-    { token, signal, body: payload } = {},
-  ) {
-    if (method === "DELETE") objectKey = "";
-    else if (
-      typeof objectKey !== "string" ||
-      !/^portal-v2-sandbox\/[A-Za-z0-9_-]{1,100}\/[A-Za-z0-9_-]{1,100}\/[0-9a-f-]{36}$/i.test(
-        objectKey,
-      )
-    )
-      fail("CLIENT_DOCUMENT_PATH_INVALID", 400);
-    const encoded =
-      method === "DELETE"
-        ? ""
-        : objectKey.split("/").map(encodeURIComponent).join("/");
-    const url = new URL(
-      `/storage/v1/object/${method === "GET" ? "authenticated/" : ""}portal-staging-private${encoded ? `/${encoded}` : ""}`,
-      serviceOrigin,
-    );
-    let response;
+
+  async function saveDocument(values, signal) {
+    if (typeof pool?.connect !== "function")
+      fail("CLIENT_DOCUMENT_WRITE_UNCONFIGURED");
+    const connection = await pool.connect();
+    let discard = true;
     try {
-      response = await bounded(
-        (abort) =>
-          fetchImpl(url.href, {
-            method,
-            headers: {
-              apikey: publishableKey,
-              Authorization: `Bearer ${token}`,
-              ...(payload instanceof Uint8Array
-                ? { "Content-Type": "text/plain" }
-                : payload !== undefined
-                  ? { "Content-Type": "application/json" }
-                  : {}),
-              ...(method === "POST" ? { "x-upsert": "false" } : {}),
-            },
-            ...(payload !== undefined
-              ? {
-                  body:
-                    payload instanceof Uint8Array
-                      ? payload
-                      : JSON.stringify(payload),
-                }
-              : {}),
-            cache: "no-store",
-            redirect: "error",
-            signal: abort,
-          }),
-        { signal, milliseconds, code: "CLIENT_STORAGE_TIMEOUT" },
+      const result = await bounded(
+        () =>
+          connection.query(
+            `SELECT * FROM portal_private.save_client_document(
+            $1::uuid, $2::uuid, $3::uuid, $4::uuid, $5::uuid,
+            $6::text, $7::text, $8::boolean, $9::boolean, $10::timestamptz
+          )`,
+            values,
+          ),
+        { signal, milliseconds, code: "CLIENT_DOCUMENT_SAVE_TIMEOUT" },
       );
+      discard = false;
+      return result.rows[0] ?? null;
     } catch (error) {
+      if (error.code === "42501") fail("CLIENT_DATA_ACCESS_DENIED", 403);
+      if (error.code === "22023") fail("CLIENT_DOCUMENT_SAVE_REJECTED", 409);
       if (error instanceof AdapterError) throw error;
-      fail("CLIENT_STORAGE_UNAVAILABLE");
+      fail("CLIENT_DOCUMENT_SAVE_UNCONFIRMED");
+    } finally {
+      connection.release(discard);
     }
-    if (!response.ok) {
-      response.body?.cancel().catch(() => {});
-      fail(
-        response.status === 401 || response.status === 403
-          ? "CLIENT_STORAGE_ACCESS_DENIED"
-          : response.status === 409
-            ? "CLIENT_STORAGE_CONFLICT"
-            : "CLIENT_STORAGE_UNAVAILABLE",
-        response.status === 401 || response.status === 403
-          ? 403
-          : response.status === 409
-            ? 409
-            : 503,
-      );
-    }
-    if (method === "GET")
-      return bounded(
-        async (abort) => {
-          const reader = response.body?.getReader();
-          if (!reader) fail("CLIENT_STORAGE_RESPONSE_INVALID");
-          if (
-            response.headers.get("content-type")?.split(";")[0] !== "text/plain"
-          )
-            fail("CLIENT_STORAGE_RESPONSE_INVALID");
-          const chunks = [];
-          let size = 0;
-          try {
-            while (true) {
-              const part = await reader.read();
-              if (part.done) break;
-              size += part.value.byteLength;
-              if (size > 20000) {
-                await reader.cancel();
-                fail("CLIENT_STORAGE_RESPONSE_TOO_LARGE");
-              }
-              chunks.push(part.value);
-            }
-            const bytes = Buffer.concat(chunks),
-              content = bytes.toString("utf8");
-            if (
-              !Buffer.from(content).equals(bytes) ||
-              content !== content.trim() ||
-              !content.startsWith("SYNTHETIC")
-            )
-              fail("CLIENT_STORAGE_RESPONSE_INVALID");
-            return new Uint8Array(bytes);
-          } finally {
-            reader.releaseLock();
-          }
-        },
-        { signal, milliseconds, code: "CLIENT_STORAGE_TIMEOUT" },
-      );
-    response.body?.cancel().catch(() => {});
-    return { stored: true };
   }
-  async function storeFile(objectKey, bytes, token, signal) {
+  async function removeUncommittedObject(objectKey) {
     try {
-      return await storage("POST", objectKey, { token, signal, body: bytes });
-    } catch (error) {
-      if (error.code !== "CLIENT_STORAGE_CONFLICT") throw error;
-      const prior = await storage("GET", objectKey, { token, signal });
-      if (digest(prior) !== digest(bytes)) fail("CLIENT_STORAGE_CONFLICT", 409);
-      return { stored: true, replayed: true };
+      await objects.remove({ objectKey });
+    } catch {
+      fail("PRIVATE_UPLOAD_CLEANUP_UNCONFIRMED");
     }
   }
+
   const rows = (table, columns, filters, ctx) =>
     request(table, columns, filters, ctx);
   async function clientFor(principal, token, signal) {
@@ -921,10 +844,14 @@ export function createSupabaseClientData({
         requirementId = input?.requirementId
           ? asUuid(input.requirementId, "requirementId")
           : null,
+        replace = input?.replace === true,
         name = asText(input?.name, "name", 160),
         comment = asText(input?.comment, "comment", 1000, { optional: true }),
         content = input?.content;
-      if (requirementId && requirementId !== recordId)
+      if (
+        (requirementId && requirementId !== recordId) ||
+        (replace && !requirementId)
+      )
         fail("LOCAL_INPUT_INVALID", 400);
       if (
         !/^synthetic-[a-zA-Z0-9_.-]+\.txt$/.test(name) ||
@@ -936,8 +863,8 @@ export function createSupabaseClientData({
       )
         fail("LOCAL_DOCUMENT_INVALID", 400);
       const bytes = new TextEncoder().encode(content),
-        objectKey = `portal-v2-sandbox/${principal.subject}/${clientId}/${recordId}`,
-        filePath = objectKey,
+        expectedDigest = digest(bytes),
+        baseKey = `portal-v2-sandbox/${principal.subject}/${clientId}/${recordId}`,
         staffNote = comment
           ? `Client upload note: ${comment}`
           : "Synthetic local upload; no external delivery occurred.";
@@ -948,60 +875,35 @@ export function createSupabaseClientData({
         { token, signal },
       );
       if (providers.length !== 1) fail("LOCAL_RELATION_INVALID", 400);
-      if (!requirementId) {
-        const existing = await rows(
-          "documents",
-          "id,provider_id,document_name,file_path,status,staff_note",
-          { id: `eq.${recordId}`, client_id: `eq.${clientId}` },
-          { token, signal },
-        );
-        if (existing.length) {
-          const row = existing[0],
-            expected = `portal-v2-sandbox/${principal.subject}/${clientId}/${recordId}`;
-          if (
-            row.provider_id !== providerId ||
-            row.document_name !== name ||
-            row.file_path !== expected ||
-            row.status !== "Verification Pending" ||
-            row.staff_note !== staffNote
-          )
-            fail("LOCAL_IDEMPOTENCY_CONFLICT", 409);
-          const old = await storage("GET", expected, { token, signal });
-          if (digest(old) !== digest(new TextEncoder().encode(content)))
-            fail("LOCAL_IDEMPOTENCY_CONFLICT", 409);
-          await principal.revalidateSession();
-          return {
-            id: recordId,
-            name,
-            status: row.status,
-            hasFile: true,
-            replayed: true,
-          };
+
+      const matches = await rows(
+        "documents",
+        "id,provider_id,file_path,status,is_required,staff_note,document_name,updated_at",
+        { id: `eq.${recordId}`, client_id: `eq.${clientId}` },
+        { token, signal },
+      );
+      const prior = matches[0];
+      if (
+        requirementId &&
+        (prior?.provider_id !== providerId || prior.is_required !== true)
+      )
+        fail("LOCAL_RELATION_INVALID", 400);
+      const priorPrivate = clientObjectKey(prior?.file_path, baseKey);
+      if (
+        priorPrivate &&
+        prior.provider_id === providerId &&
+        prior.is_required === Boolean(requirementId) &&
+        prior.status === "Verification Pending" &&
+        prior.staff_note === staffNote &&
+        (requirementId || prior.document_name === name)
+      ) {
+        let previous;
+        try {
+          previous = await objects.read({ objectKey: prior.file_path, signal });
+        } catch (error) {
+          if (!replace || error.status !== 404) throw error;
         }
-      }
-      let prior = null;
-      if (requirementId) {
-        const required = await rows(
-          "documents",
-          "id,provider_id,file_path,status,is_required,staff_note,document_name",
-          { id: `eq.${requirementId}`, client_id: `eq.${clientId}` },
-          { token, signal },
-        );
-        if (
-          required.length !== 1 ||
-          required[0].provider_id !== providerId ||
-          required[0].is_required !== true
-        )
-          fail("LOCAL_RELATION_INVALID", 400);
-        prior = required[0];
-        if (
-          prior.file_path === objectKey &&
-          prior.status === "Verification Pending" &&
-          prior.staff_note === staffNote
-        ) {
-          const old = await storage("GET", objectKey, { token, signal });
-          if (digest(old) !== digest(new TextEncoder().encode(content)))
-            fail("LOCAL_IDEMPOTENCY_CONFLICT", 409);
+        if (previous && digest(previous) === expectedDigest) {
           await principal.revalidateSession();
           return {
             id: recordId,
@@ -1011,82 +913,82 @@ export function createSupabaseClientData({
             replayed: true,
           };
         }
-        if (prior.file_path !== null || prior.status !== "Action Required")
-          fail("LOCAL_DOCUMENT_NOT_REQUESTED", 409);
       }
-      const uploaded = await storeFile(objectKey, bytes, token, signal);
-      let created = uploaded.replayed !== true;
+      if (!requirementId && prior) fail("LOCAL_IDEMPOTENCY_CONFLICT", 409);
+      if (
+        replace &&
+        (!prior.file_path ||
+          !["Approved", "Verification Pending"].includes(prior.status))
+      )
+        fail("LOCAL_DOCUMENT_NOT_REPLACEABLE", 409);
+      if (
+        requirementId &&
+        !replace &&
+        (prior.file_path !== null || prior.status !== "Action Required")
+      )
+        fail("LOCAL_DOCUMENT_NOT_REQUESTED", 409);
+
+      await principal.revalidateSession();
+      const version = randomUUID(),
+        objectKey = `${baseKey}/${version}`;
+      await objects.put({ objectKey, bytes, expectedDigest, signal });
+      let saved;
       try {
         await principal.revalidateSession();
-        let saved;
-        if (requirementId)
-          saved = await request(
-            "documents",
-            "id,document_name,status,updated_at",
-            {
-              id: `eq.${requirementId}`,
-              client_id: `eq.${clientId}`,
-              provider_id: `eq.${providerId}`,
-              status: "eq.Action Required",
-              file_path: "is.null",
-            },
-            {
-              token,
-              signal,
-              method: "PATCH",
-              body: {
-                file_path: filePath,
-                status: "Verification Pending",
-                staff_note: staffNote,
-                updated_at: new Date().toISOString(),
-              },
-              prefer: "return=representation",
-            },
-          );
-        else
-          saved = await request(
-            "documents",
-            "id,document_name,status,updated_at",
-            {},
-            {
-              token,
-              signal,
-              method: "POST",
-              body: {
-                id: recordId,
-                client_id: clientId,
-                provider_id: providerId,
-                document_name: name,
-                file_path: filePath,
-                status: "Verification Pending",
-                staff_note: staffNote,
-                is_required: false,
-              },
-              prefer: "return=representation",
-            },
-          );
-        if (saved.length !== 1) fail("LOCAL_DOCUMENT_NOT_REQUESTED", 409);
-        await principal.revalidateSession();
-        return {
-          id: saved[0].id,
-          name: saved[0].document_name,
-          status: saved[0].status,
-          hasFile: true,
-          replayed: false,
-        };
+        saved = await saveDocument(
+          [
+            principal.subject,
+            principal.sessionId,
+            recordId,
+            providerId,
+            version,
+            name,
+            staffNote,
+            Boolean(requirementId),
+            replace,
+            prior?.updated_at ?? null,
+          ],
+          signal,
+        );
       } catch (error) {
-        if (created)
-          try {
-            await storage("DELETE", "", {
-              token,
-              signal,
-              body: { prefixes: [objectKey] },
-            });
-          } catch {
-            fail("PRIVATE_UPLOAD_CLEANUP_UNCONFIRMED");
-          }
+        // A timeout may occur after the DB commits. Keep that version private
+        // so a retry can verify the saved row and bytes.
+        if (
+          error.status === 401 ||
+          error.status === 403 ||
+          error.status === 409
+        )
+          await removeUncommittedObject(objectKey);
         throw error;
       }
+      if (!saved) {
+        await removeUncommittedObject(objectKey);
+        fail(
+          replace
+            ? "LOCAL_DOCUMENT_NOT_REPLACEABLE"
+            : requirementId
+              ? "LOCAL_DOCUMENT_NOT_REQUESTED"
+              : "LOCAL_IDEMPOTENCY_CONFLICT",
+          409,
+        );
+      }
+      let fileCleanupPending = false;
+      if (replace && priorPrivate) {
+        try {
+          await objects.remove({ objectKey: prior.file_path, signal });
+        } catch {
+          fileCleanupPending = true;
+        }
+      }
+      await principal.revalidateSession();
+      return {
+        id: saved.id,
+        name: saved.document_name,
+        status: saved.status,
+        hasFile: true,
+        replayed: false,
+        fileCleanupPending,
+      };
     },
     async readDocument(principal, id, { token, signal } = {}) {
       const profile = await clientFor(principal, token, signal),
@@ -1097,14 +999,14 @@ export function createSupabaseClientData({
           { id: `eq.${documentId}`, client_id: `eq.${profile.id}` },
           { token, signal },
         );
-      if (
-        items.length !== 1 ||
-        items[0].file_path !==
-          `portal-v2-sandbox/${principal.subject}/${profile.id}/${documentId}`
-      )
+      const baseKey = `portal-v2-sandbox/${principal.subject}/${profile.id}/${documentId}`;
+      if (items.length !== 1 || !clientObjectKey(items[0].file_path, baseKey))
         fail("LOCAL_RECORD_NOT_FOUND", 404);
       await principal.revalidateSession();
-      const bytes = await storage("GET", items[0].file_path, { token, signal });
+      const bytes = await objects.read({
+        objectKey: items[0].file_path,
+        signal,
+      });
       await principal.revalidateSession();
       return {
         name: items[0].document_name,

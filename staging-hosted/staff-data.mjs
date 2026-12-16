@@ -152,19 +152,41 @@ export function createSupabaseStaffData({
       } catch {}
       if (response.status === 401 || response.status === 403)
         fail("STAFF_DATABASE_ACCESS_DENIED", 403);
-      if (detail.includes("PROVIDER_NOT_FOUND") || detail.includes("STAFF_DOCUMENT_NOT_FOUND"))
-        fail(detail.includes("PROVIDER_NOT_FOUND") ? "PROVIDER_NOT_FOUND" : "STAFF_DOCUMENT_NOT_FOUND", 404);
+      if (
+        detail.includes("PROVIDER_NOT_FOUND") ||
+        detail.includes("STAFF_DOCUMENT_NOT_FOUND")
+      )
+        fail(
+          detail.includes("PROVIDER_NOT_FOUND")
+            ? "PROVIDER_NOT_FOUND"
+            : "STAFF_DOCUMENT_NOT_FOUND",
+          404,
+        );
       if (detail.includes("STAFF_DOCUMENT_NOT_REVIEWABLE"))
         fail("STAFF_DOCUMENT_NOT_REVIEWABLE", 409);
       if (detail.includes("TENANT_SCOPE_DENIED"))
         fail("TENANT_SCOPE_DENIED", 403);
-      if (detail.includes("STAFF_SCOPE_REQUIRED") || detail.includes("ADMIN_SCOPE_REQUIRED"))
-        fail(detail.includes("ADMIN_SCOPE_REQUIRED") ? "ADMIN_SCOPE_REQUIRED" : "STAFF_SCOPE_REQUIRED", 403);
+      if (
+        detail.includes("STAFF_SCOPE_REQUIRED") ||
+        detail.includes("ADMIN_SCOPE_REQUIRED")
+      )
+        fail(
+          detail.includes("ADMIN_SCOPE_REQUIRED")
+            ? "ADMIN_SCOPE_REQUIRED"
+            : "STAFF_SCOPE_REQUIRED",
+          403,
+        );
       if (detail.includes("PRACTICE_EMAIL_ALREADY_EXISTS"))
         fail("PRACTICE_EMAIL_ALREADY_EXISTS", 409);
       if (response.status === 400 || response.status === 422)
-        fail(detail.includes("RELATION") ? "PRACTICE_RELATION_INVALID" : "PRACTICE_INPUT_INVALID", 400);
-      if (response.status === 409 || sqlState === "23505") fail("STAFF_DATA_WRITE_CONFLICT", 409);
+        fail(
+          detail.includes("RELATION")
+            ? "PRACTICE_RELATION_INVALID"
+            : "PRACTICE_INPUT_INVALID",
+          400,
+        );
+      if (response.status === 409 || sqlState === "23505")
+        fail("STAFF_DATA_WRITE_CONFLICT", 409);
       if (response.status === 404) fail("TENANT_SCOPE_DENIED", 404);
       fail("STAFF_DATA_UNAVAILABLE");
     }
@@ -293,7 +315,7 @@ export function createSupabaseStaffData({
         expectedPath =
           row &&
           new RegExp(
-            `^portal-v2-sandbox/[A-Za-z0-9_-]{1,100}/${row.client_id}/${documentId}$`,
+            `^portal-v2-sandbox/[A-Za-z0-9_-]{1,100}/${row.client_id}/${documentId}(?:/[0-9a-f-]{36})?$`,
           ).test(row.file_path ?? "");
       if (found.length !== 1 || !ids.includes(row.client_id) || !expectedPath)
         fail("STAFF_DOCUMENT_NOT_FOUND", 404);
@@ -524,12 +546,18 @@ export function createSupabaseStaffData({
       await principal.revalidateSession();
       return { practiceId, providerId };
     },
-    async deleteProvider(principal, providerId, practiceId, { token, signal } = {}) {
+    async deleteProvider(
+      principal,
+      providerId,
+      practiceId,
+      { token, signal } = {},
+    ) {
       await principal.revalidateSession();
       const actor =
         actors.get(principal) || (await actorFor(principal, token, signal));
       if (!actor || actor.role !== "admin") fail("ADMIN_SCOPE_REQUIRED", 403);
-      if (!uuid(providerId) || !uuid(practiceId)) fail("PROVIDER_INPUT_INVALID", 400);
+      if (!uuid(providerId) || !uuid(practiceId))
+        fail("PROVIDER_INPUT_INVALID", 400);
       const files = await rows(
         "documents",
         "id,file_path",
@@ -548,7 +576,7 @@ export function createSupabaseStaffData({
       for (const file of files) {
         if (!file.file_path) continue;
         if (
-          !/^portal-v2-sandbox\/[A-Za-z0-9_-]{1,100}\/[A-Za-z0-9_-]{1,100}\/[0-9a-f-]{36}$/i.test(
+          !/^portal-v2-sandbox\/[A-Za-z0-9_-]{1,100}\/[A-Za-z0-9_-]{1,100}\/[0-9a-f-]{36}(?:\/[0-9a-f-]{36})?$/i.test(
             file.file_path,
           ) ||
           !objects ||
