@@ -1,6 +1,6 @@
 import { AdapterError } from "../staging/config.mjs";
 
-export const documentSizeLimit = 2 * 1024 * 1024;
+export const documentSizeLimit = 1_000_000;
 export const documentTypes = Object.freeze({
   txt: "text/plain",
   pdf: "application/pdf",
