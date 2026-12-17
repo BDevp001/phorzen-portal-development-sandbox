@@ -591,6 +591,7 @@ function login(message = "") {
               <input id="password" name="password" type="password" autocomplete="current-password" required>
             </div>
             <button class="c6-primary" type="submit" ${state.health?.ready ? "" : "disabled"}>Sign in ${icon("arrow")}</button>
+            <p id="sign-in-status" class="sr-only" role="status"></p>
             <p id="sign-in-error" role="alert"></p>
           </form>
           <div class="integration-health" role="status">${loginHealth()}</div>
@@ -4169,10 +4170,19 @@ document.addEventListener("submit", async (event) => {
     return;
   event.preventDefault();
   if (form.id === "sign-in") {
-    const button = form.querySelector("button"),
+    if (state.signingIn !== null) return;
+    const button = form.querySelector('button[type="submit"]'),
+      status = form.querySelector("#sign-in-status"),
+      error = form.querySelector("#sign-in-error"),
+      idleContent = button.innerHTML,
       epoch = ++state.sessionEpoch,
       ticket = ++state.generation;
     button.disabled = true;
+    button.setAttribute("aria-busy", "true");
+    button.innerHTML =
+      '<span>Signing in…</span><span class="internal-button-spinner" aria-hidden="true"></span>';
+    status.textContent = "Signing in. Please wait.";
+    error.textContent = "";
     state.signingIn = epoch;
     clearClient();
     const startedAt = Date.now();
@@ -4190,6 +4200,9 @@ document.addEventListener("submit", async (event) => {
         return;
       if (completion.error) throw completion.error;
       form.reset();
+      button.innerHTML =
+        '<span>Loading your workspace…</span><span class="internal-button-spinner" aria-hidden="true"></span>';
+      status.textContent = "Signed in. Loading your workspace.";
       await load({
         bootstrap: completion.body,
         bootstrapScope: completion.scope,
@@ -4202,14 +4215,19 @@ document.addEventListener("submit", async (event) => {
         sessionScope.isCurrent(completion?.scope) &&
         form.isConnected
       )
-        form.querySelector("#sign-in-error").textContent =
+        error.textContent =
           e.code === "ACTIVE_PROFILE_REQUIRED"
             ? "Your sign-in is valid. Ask your administrator to connect it to your portal profile."
             : e.message;
     } finally {
       if (state.signingIn === epoch) {
         state.signingIn = null;
-        if (form.isConnected) button.disabled = !state.health?.ready;
+        if (form.isConnected) {
+          button.innerHTML = idleContent;
+          button.removeAttribute("aria-busy");
+          button.disabled = !state.health?.ready;
+          status.textContent = "";
+        }
       }
     }
     return;
