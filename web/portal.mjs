@@ -51,6 +51,7 @@ import {
   milestoneLabels,
   authorizedRoute,
   routeHash,
+  workspaceHash,
 } from "./portal-model.mjs";
 import { bindUploadIntent } from "./upload-intent.mjs";
 import { buildCommand, fieldsFor } from "./command-contract.mjs";
@@ -2284,6 +2285,11 @@ async function refreshClient() {
     if (bootstrapRead === run) bootstrapRead = null;
   }
 }
+function matchWorkspaceRoute(role) {
+  const hash = workspaceHash(location.hash, role);
+  if (hash !== location.hash) history.replaceState({ portal: 1 }, "", hash);
+}
+
 async function load({
   navigation = false,
   bootstrap,
@@ -2312,6 +2318,7 @@ async function load({
       state.session?.actor.role === "client" &&
       presentationCurrent()
     ) {
+      matchWorkspaceRoute(state.session.actor.role);
       const cached = displayClient({ navigation: true });
       if (cached) {
         if (state.health?.clientData) void refreshClientData();
@@ -2344,6 +2351,7 @@ async function load({
       if (ticket === state.generation) invalidateSharedSession();
       return;
     }
+    matchWorkspaceRoute(current.actor?.role);
     if (current.actor?.role === "client") {
       if (state.health?.clientData !== true)
         throw Object.assign(Error("Client database is unavailable."), {
@@ -2398,7 +2406,7 @@ async function load({
           void refreshClientData();
         }, 15000);
       }
-      observeClient();
+      if (session.mode !== "hosted") observeClient();
       return;
     }
     clearClient();
@@ -2415,7 +2423,7 @@ async function load({
     app.innerHTML =
       '<main id="main" tabindex="-1"><p role="status">Loading the authorized operations workspace…</p></main>';
     const workspace = await api(
-      `/api/workspace?${new URLSearchParams({ practiceId, screen, page: r.page })}`,
+      `/api/workspace?${new URLSearchParams({ ...(practiceId ? { practiceId } : {}), screen, page: r.page })}`,
     );
     if (!owns()) {
       if (ticket === state.generation) invalidateSharedSession();
@@ -2502,7 +2510,9 @@ async function load({
       document.body.dataset.role = state.session.actor.role;
       app.innerHTML = internalUnavailable(
         state.session,
-        error.message,
+        error.code === "STAFF_ASSIGNMENT_REQUIRED"
+          ? "No clinic is assigned to your account yet. Ask your administrator to update your clinic access."
+          : error.message,
         internalReceiptRecovery(state.pending),
       );
     } else if (state.session?.actor.role === "client" && error.status !== 401)
@@ -4192,7 +4202,10 @@ document.addEventListener("submit", async (event) => {
         sessionScope.isCurrent(completion?.scope) &&
         form.isConnected
       )
-        form.querySelector("#sign-in-error").textContent = e.message;
+        form.querySelector("#sign-in-error").textContent =
+          e.code === "ACTIVE_PROFILE_REQUIRED"
+            ? "Your sign-in is valid. Ask your administrator to connect it to your portal profile."
+            : e.message;
     } finally {
       if (state.signingIn === epoch) {
         state.signingIn = null;

@@ -88,6 +88,16 @@ export function portalModel(workspace) {
     revision: d.revision,
   };
 }
+export function workspaceHash(hash, role) {
+  const namespace = hash.match(/^#\/?(client|internal)(?:[/\?]|$)/)?.[1];
+  if (role === "client" && namespace === "internal") return "#/client/home";
+  if (
+    ["staff", "supervisor", "admin"].includes(role) &&
+    namespace === "client"
+  )
+    return "#/internal/dashboard";
+  return hash;
+}
 export function route(hash) {
   const [path, query, ...extra] = hash.split("?");
   if (extra.length) throw Error("ROUTE_UNAVAILABLE");
