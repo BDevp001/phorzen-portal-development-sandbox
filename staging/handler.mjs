@@ -529,6 +529,7 @@ export function createHandler({
         request.method === "GET" &&
         url.pathname === "/api/storage/download"
       ) {
+        if (!storage) throw new AdapterError("UNKNOWN_ROUTE", 404);
         const object = await storage.download(principal, {
           versionId: url.searchParams.get("versionId"),
         });
@@ -552,8 +553,18 @@ export function createHandler({
           "/api/staff-directory": "directory",
         }[url.pathname];
         if (!route) throw new AdapterError("UNKNOWN_ROUTE", 404);
+        const practiceId = url.searchParams.get("practiceId") ?? undefined;
+        // Explicit synthetic practice IDs belong to the snapshot store. It
+        // still checks the signed session and the practice binding.
+        const syntheticPractice =
+          config.mode === "staging" &&
+          practiceId !== undefined &&
+          !/^[0-9a-f]{8}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{12}$/i.test(
+            practiceId,
+          );
         if (
           route === "workspace" &&
+          !syntheticPractice &&
           staffData &&
           typeof staffData.handles === "function" &&
           (await staffData.handles(principal, {
@@ -564,7 +575,7 @@ export function createHandler({
           return json(
             200,
             await staffData.read(principal, {
-              practiceId: url.searchParams.get("practiceId") ?? undefined,
+              practiceId,
               page: url.searchParams.get("page") ?? "dashboard",
               screen: url.searchParams.get("screen") ?? undefined,
               token: accessToken(request),
@@ -576,7 +587,9 @@ export function createHandler({
           200,
           await store.read(principal, {
             kind: route,
-            practiceId: url.searchParams.get("practiceId") ?? undefined,
+            token: accessToken(request),
+            signal: request.signal,
+            practiceId,
             screen: url.searchParams.get("screen") ?? undefined,
             key: url.searchParams.get("key") ?? undefined,
             after: url.searchParams.get("after") ?? undefined,
