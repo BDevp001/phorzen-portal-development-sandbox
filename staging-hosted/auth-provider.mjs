@@ -21,12 +21,14 @@ export const syntheticAuthEmails = Object.freeze([
   "portal-v2-maya@synthetic.invalid",
   "portal-v2-noah@synthetic.invalid",
   "portal-v2-admin@synthetic.invalid",
+  "jules@synthetic.invalid",
   "clinic1@synthetic.invalid",
 ]);
 export function createSupabaseAuth({
   projectRef,
   publishableKey,
   sessionLookup,
+  accountMode = "synthetic",
   fetchImpl,
   milliseconds,
 }) {
@@ -107,7 +109,8 @@ export function createSupabaseAuth({
     },
     async signIn({ email, password, signal }) {
       if (
-        !syntheticAuthEmails.includes(email) ||
+        typeof email !== "string" ||
+        (accountMode !== "profiles" && !syntheticAuthEmails.includes(email)) ||
         typeof password !== "string" ||
         password.length < 1 ||
         password.length > 512
@@ -115,7 +118,10 @@ export function createSupabaseAuth({
         fail("SYNTHETIC_SIGN_IN_REQUIRED", 401);
       const response = await http("/auth/v1/token?grant_type=password", {
         method: "POST",
-        body: JSON.stringify({ email, password }),
+        body: JSON.stringify({
+          email: accountMode === "profiles" ? email.trim() : email,
+          password,
+        }),
         signal,
       });
       if (response.status !== 200)
@@ -182,7 +188,11 @@ export function createSupabaseAuth({
             code: "AUTHORITATIVE_SESSION_LOOKUP_UNVERIFIED",
             productionReady: false,
           };
-        return { ready: true, productionReady: false, syntheticOnly: true };
+        return {
+          ready: true,
+          productionReady: false,
+          syntheticOnly: accountMode !== "profiles",
+        };
       } catch {
         return {
           ready: false,
