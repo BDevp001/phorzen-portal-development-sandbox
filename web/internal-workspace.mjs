@@ -333,7 +333,11 @@ function directoryPage(m, r, list = {}, practiceDetails = null) {
   const pageSize = list.directoryPageSize === 10 ? 10 : 5;
 
   if (isProviderView) {
-    // This list contains providers returned for the selected authorized practice.
+    // The legacy workspace has no provider directory in its response.
+    if (!Array.isArray(m.providers))
+      return `${link("← All practices", r, { view: undefined })}
+        <h1>Providers · ${esc(m.practice.name)}</h1>
+        <p class="internal-empty">The provider list is unavailable for this workspace.</p>`;
     let providers = m.providers.filter((provider) =>
       [provider.full_name, provider.specialty, provider.email, provider.phone]
         .join(" ")
@@ -348,7 +352,7 @@ function directoryPage(m, r, list = {}, practiceDetails = null) {
     );
     return `${link("← All practices", r, { view: undefined })}
       <h1>Providers · ${esc(m.practice.name)}</h1>
-      <p class="internal-intro">Providers linked to this practice.</p>
+      <p class="internal-intro">${m.databaseRecords ? "Providers linked to this practice." : "Providers shown in your authorized applications for this practice."}</p>
       <div class="internal-list-tools">
         <label>Search providers<input type="search" data-provider-search
           placeholder="Name, specialty, or email" value="${esc(list.providerSearch ?? "")}"></label>

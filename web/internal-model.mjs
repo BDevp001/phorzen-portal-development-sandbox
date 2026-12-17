@@ -478,6 +478,9 @@ export function internalModel(w) {
       submission: ledger.filter((e) => e.kind === "submission").length,
     },
     navigation: navigationFor(d.actor.role),
+    providers: [...new Set(apps.map((application) => application.provider))]
+      .filter((name) => typeof name === "string" && name.trim())
+      .map((name) => ({ full_name: name })),
     management: null,
   };
 }
