@@ -17,7 +17,7 @@ const json = (status, body, extra = {}) =>
     status,
     headers: { ...headers, ...extra },
   });
-function documentResponse(file) {
+function documentResponse(file, { inlineImages = false } = {}) {
   const mime = file.contentType ?? "text/plain";
   const extension = {
     "application/pdf": "pdf",
@@ -39,7 +39,7 @@ function documentResponse(file) {
       "Content-Type":
         mime === "text/plain" ? "text/plain; charset=utf-8" : mime,
       "Content-Disposition":
-        (mime === "text/plain" || mime === "application/pdf"
+        (inlineImages || mime === "text/plain" || mime === "application/pdf"
           ? "inline"
           : "attachment") +
         '; filename="' +
@@ -133,7 +133,7 @@ export function createHandler({
           clientDocument[1],
           { token: accessToken(request), signal: request.signal },
         );
-        return documentResponse(file);
+        return documentResponse(file, { inlineImages: true });
       }
       const clientSupport = url.pathname.match(
         /^\/api\/client-data\/support\/([0-9a-f-]{36})$/i,

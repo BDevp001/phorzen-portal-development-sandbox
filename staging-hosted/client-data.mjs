@@ -579,7 +579,17 @@ export function createSupabaseClientData({
       ]);
       await principal.revalidateSession();
       try {
-        return buildClientDataResponse({ profile, ...data });
+        return buildClientDataResponse({
+          profile,
+          ...data,
+          documents: data.documents.map((document) => ({
+            ...document,
+            file_available: clientObjectKey(
+              document.file_path,
+              `portal-v2-sandbox/${principal.subject}/${clientId}/${document.id}`,
+            ),
+          })),
+        });
       } catch (error) {
         if (error?.code === "CLIENT_DATA_RELATION_INVALID") fail(error.code);
         throw error;

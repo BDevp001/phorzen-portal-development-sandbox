@@ -104,6 +104,9 @@ export function buildClientDataResponse({
       providerId: d.provider_id,
       provider: providerMap.get(d.provider_id)?.full_name ?? null,
       hasFile: !!d.file_path,
+      ...(typeof d.file_available === "boolean"
+        ? { fileAvailable: d.file_available }
+        : {}),
       updatedAt: d.updated_at,
     })),
     statusEvents: statusEvents.map((e) => ({
