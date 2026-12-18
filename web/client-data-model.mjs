@@ -205,7 +205,7 @@ export function clientDataModel(base, data) {
     const initial = (parts.shift() ?? "").trim();
     if (initial)
       messages.push({
-        actorName: "Avery",
+        actorName: "You",
         at: ticket.createdAt,
         text: initial,
       });
@@ -217,7 +217,7 @@ export function clientDataModel(base, data) {
           /^\[Staff reply id=[0-9a-f-]{36} actor=[0-9a-f-]{36} at=([^\]]+)\]\n([\s\S]*)$/i,
         );
       if (client)
-        messages.push({ actorName: "Avery", at: client[1], text: client[2] });
+        messages.push({ actorName: "You", at: client[1], text: client[2] });
       else if (staff)
         messages.push({
           actorName: "Practice team",
@@ -245,7 +245,7 @@ export function clientDataModel(base, data) {
       category: ticket.category,
       status: closed
         ? "resolved"
-        : last?.actorName === "Avery"
+        : last?.actorName === "You"
           ? "waiting-on-team"
           : "waiting-on-client",
       messages,

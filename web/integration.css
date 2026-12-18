@@ -3478,6 +3478,39 @@ body[data-interface="client"] .c6-activity > article h3 {
   margin-block: 4px;
   color: var(--client-ink);
 }
+body[data-interface="client"] .portal-support-list {
+  display: grid;
+  gap: 8px;
+  list-style: none;
+  padding: 0;
+  margin: 12px 0 20px;
+}
+body[data-interface="client"] .portal-support-list-link {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: center;
+  justify-content: space-between;
+  gap: 6px 16px;
+  padding: 12px;
+  border: 1px solid var(--client-line);
+  border-radius: 11px;
+  color: var(--client-ink);
+  text-decoration: none;
+  overflow-wrap: anywhere;
+}
+body[data-interface="client"] .portal-support-list-link:hover,
+body[data-interface="client"] .portal-support-list-link:focus-visible {
+  background: #f7f9fd;
+  text-decoration: underline;
+}
+body[data-interface="client"] .portal-support-list-text {
+  display: grid;
+  gap: 3px;
+}
+body[data-interface="client"] .portal-support-list-text > span {
+  color: var(--client-muted);
+  font-size: 0.875rem;
+}
 body[data-interface="client"] .recent-messages .portal-support-conversation {
   margin-block: 12px;
 }
@@ -3488,7 +3521,7 @@ body[data-interface="client"] .portal-support-message-header {
   align-items: baseline;
   gap: 4px 12px;
 }
-body[data-interface="client"] .portal-support-conversation-header small {
+body[data-interface="client"] :is(.portal-support-conversation-header, .portal-support-list-link) small {
   padding: 4px 9px;
   border-radius: 999px;
   background: #eaf1fb;
@@ -3512,7 +3545,7 @@ body[data-interface="client"] .portal-support-message-header {
   color: var(--client-ink);
   font-size: 0.875rem;
 }
-body[data-interface="client"] .portal-support-message-header > span {
+body[data-interface="client"] .portal-support-message-header > time {
   color: var(--client-muted);
   font-size: 0.8rem;
 }

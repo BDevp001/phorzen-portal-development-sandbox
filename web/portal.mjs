@@ -1667,8 +1667,6 @@ function provider(m, id) {
 }
 function support(m) {
   const threadId = route(location.hash).id;
-  if (threadId)
-    m = { ...m, threads: m.threads.filter((thread) => thread.id === threadId) };
   const d = state.supportDraft,
     localDraft = state.clientReplyDraft,
     requestDraft = state.clientSupportRequestDraft,
