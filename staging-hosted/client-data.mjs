@@ -302,21 +302,6 @@ export function createSupabaseClientData({
           rows("insurance_status_events", tables.events, clientFilter, ctx),
           rows("payer_followups", tables.followups, clientFilter, ctx),
         ]);
-        if (section === "overview" || section === "activity")
-          [data.notifications, data.emailLogs] = await Promise.all([
-            rows(
-              "notifications",
-              "id,type,title,message,read,created_at",
-              { user_id: `eq.${clientId}` },
-              ctx,
-            ),
-            rows(
-              "email_log",
-              tables.email,
-              { target_user_id: `eq.${clientId}`, status: "eq.demo_only" },
-              ctx,
-            ),
-          ]);
       } else if (section === "provider") {
         [data.providers, data.enrollments, data.documents] = await Promise.all([
           rows(
@@ -546,7 +531,27 @@ export function createSupabaseClientData({
             catalogEnrollments.map((row) => row.state_id).filter(Boolean),
           ),
         ];
-      [data.payers, data.plans, data.states] = await Promise.all([
+      [
+        data.notifications,
+        data.emailLogs,
+        data.payers,
+        data.plans,
+        data.states,
+      ] = await Promise.all([
+        rows(
+          "notifications",
+          tables.notifications,
+          { user_id: `eq.${clientId}` },
+          ctx,
+        ),
+        ["overview", "activity"].includes(section)
+          ? rows(
+              "email_log",
+              tables.email,
+              { target_user_id: `eq.${clientId}`, status: "eq.demo_only" },
+              ctx,
+            )
+          : [],
         payerIds.length
           ? rows(
               "insurance_payers",
