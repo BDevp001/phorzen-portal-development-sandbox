@@ -59,7 +59,8 @@ import { commandAcknowledged, classifyRecovery } from "./acknowledgements.mjs";
 import { createDocumentFeedbackObserver } from "./feedback.mjs";
 const app = document.querySelector("#app"),
   dialog = document.querySelector("#action-dialog"),
-  toast = document.querySelector("#toast");
+  toast = document.querySelector("#toast"),
+  requestProgress = document.querySelector("#portal-request-progress");
 const state = {
   session: null,
   workspace: null,
@@ -79,7 +80,6 @@ const state = {
   notificationsOpen: false,
   error: "",
   refreshError: "",
-  loading: false,
   presentationOwner: null,
   pendingRead: null,
   signingIn: null,
@@ -346,7 +346,41 @@ function date(value) {
     return "Date unavailable";
   }
 }
-async function api(path, { method = "GET", data } = {}) {
+let activeRequests = 0;
+let requestProgressTimer;
+
+function mountRequestProgress() {
+  const parent = dialog.open ? dialog : document.body;
+  if (requestProgress.parentElement !== parent) parent.append(requestProgress);
+}
+
+function startRequestProgress() {
+  if (++activeRequests === 1 && requestProgress.hidden) {
+    requestProgressTimer = setTimeout(() => {
+      mountRequestProgress();
+      requestProgress.hidden = false;
+    }, 160);
+  }
+  return () => {
+    if (--activeRequests !== 0) return;
+    clearTimeout(requestProgressTimer);
+    // Keep the indicator visible across consecutive requests in the same action.
+    requestAnimationFrame(() => {
+      if (activeRequests === 0) requestProgress.hidden = true;
+    });
+  };
+}
+
+async function api(path, { background = false, ...options } = {}) {
+  const finish = background ? null : startRequestProgress();
+  try {
+    return await requestJson(path, options);
+  } finally {
+    finish?.();
+  }
+}
+
+async function requestJson(path, { method = "GET", data } = {}) {
   method = method.toUpperCase();
   const authPath = path.split(/[?#]/, 1)[0],
     authMutation =
@@ -1346,21 +1380,7 @@ function bindActivityControls() {
       );
     });
 }
-function showActivitySync(show) {
-  const old = app.querySelector(".activity-sync");
-  if (!show) {
-    old?.remove();
-    return;
-  }
-  if (old || route(location.hash).page !== "activity") return;
-  const anchor =
-    app.querySelector(".activity-filters") ??
-    app.querySelector(".c6-page-title");
-  anchor?.insertAdjacentHTML(
-    "afterend",
-    '<p class="activity-sync" role="status"><span aria-hidden="true"></span>Checking for recent updates…</p>',
-  );
-}
+
 function practicePayerDirectory(providers, selected) {
   if (!providers?.length || !selected.payerId) return "";
   const order = ["In network", "Confirmed", "Sent", "In progress", "Pending"];
@@ -1839,8 +1859,8 @@ function render() {
     });
     return;
   }
-  if (state.health?.clientData && state.clientData)
-    m = clientDataModel(m, state.clientData);
+  if (state.clientDataKey !== clientDataRequest().path) return;
+  m = clientDataModel(m, state.clientData);
   state.viewModel = m;
   document.body.dataset.interface = "client";
   document.body.dataset.role = "client";
@@ -1848,7 +1868,7 @@ function render() {
   const r = route(location.hash);
   document.body.dataset.page = r.page === "home" ? "home" : r.page;
   document.body.dataset.authRole = m.actor.role;
-  let content =
+  const content =
     r.page === "home"
       ? m.actor.role === "client"
         ? home(m)
@@ -1876,15 +1896,6 @@ function render() {
                         : r.page === "configuration"
                           ? `<h1>Practice responsibility</h1><p>Whole-practice reassignment preserves historical credit.</p>${button("Reassign the whole practice", "reassign")}`
                           : `<h1>Your workspace</h1><div class="integration-nav-menu">${link("Recorded updates", "activity")}${link("Support", "support")}${m.actor.role === "admin" ? link("Practice responsibility", "configuration") : ""}</div>`;
-  if (state.loading) {
-    const title =
-      r.page === "provider"
-        ? m.providers.find((p) => p.id === r.id)?.name
-        : r.page === "application"
-          ? m.applications.find((a) => a.id === r.id)?.payer
-          : null;
-    content = `<section class="portal-loading" role="status"><h1 tabindex="-1">${esc(title ?? "Your workspace")}</h1><p>Loading the latest authorized information…</p></section>`;
-  }
   const unreadNotifications = (m.history ?? []).filter(
       (event) =>
         event.displayContext?.category === "notification" &&
@@ -1902,7 +1913,7 @@ function render() {
       .join("")
       .toUpperCase();
   document.querySelector("body > .mobile-nav")?.remove();
-  app.innerHTML = `<header class="integration-status c6-brand-header"><div class="c6-notification-control"><button type="button" class="c6-header-notifications" data-action="notifications" aria-label="Notifications${unreadNotifications ? `, ${unreadNotifications} unread` : ""}" aria-controls="c6-notification-popover" aria-expanded="${state.notificationsOpen}"><span class="c6-notification-bell">${icon("bell")}${unreadNotifications ? `<span class="c6-notification-count">${unreadNotifications > 99 ? "99+" : unreadNotifications}</span>` : ""}</span></button>${notificationPopover}</div><a class="c6-brand-logo" href="#/client/home" aria-label="Phorzen client portal home"><img src="/assets/phorzen-logo.png" alt="Phorzen"></a><div class="c6-profile-control"><button type="button" class="c6-profile-trigger" data-action="profile-menu" aria-label="Open profile menu" aria-controls="c6-profile-menu" aria-expanded="false">${esc(profileInitials)}</button><div class="c6-profile-menu" id="c6-profile-menu" hidden><p>Hi, ${esc(m.actor.name)}</p><a href="#/client/settings">${icon("settings")}<span>Settings &amp; Profile</span></a><button type="button" data-action="signout">${icon("logout")}<span>Sign Out</span></button></div></div></header><div class="c6-shell"><main id="main" tabindex="-1" aria-busy="${state.loading}">${state.error ? `<p class="integration-error" role="alert">${esc(state.error)}</p>` : ""}${state.refreshError ? `<p class="integration-error" data-refresh-error role="alert">${esc(state.refreshError)} ${button("Try again", "reload", "", "c6-text-link")}` : ""}${recovery()}${content}</main></div>${nav(r.page)}`;
+  app.innerHTML = `<header class="integration-status c6-brand-header"><div class="c6-notification-control"><button type="button" class="c6-header-notifications" data-action="notifications" aria-label="Notifications${unreadNotifications ? `, ${unreadNotifications} unread` : ""}" aria-controls="c6-notification-popover" aria-expanded="${state.notificationsOpen}"><span class="c6-notification-bell">${icon("bell")}${unreadNotifications ? `<span class="c6-notification-count">${unreadNotifications > 99 ? "99+" : unreadNotifications}</span>` : ""}</span></button>${notificationPopover}</div><a class="c6-brand-logo" href="#/client/home" aria-label="Phorzen client portal home"><img src="/assets/phorzen-logo.png" alt="Phorzen"></a><div class="c6-profile-control"><button type="button" class="c6-profile-trigger" data-action="profile-menu" aria-label="Open profile menu" aria-controls="c6-profile-menu" aria-expanded="false">${esc(profileInitials)}</button><div class="c6-profile-menu" id="c6-profile-menu" hidden><p>Hi, ${esc(m.actor.name)}</p><a href="#/client/settings">${icon("settings")}<span>Settings &amp; Profile</span></a><button type="button" data-action="signout">${icon("logout")}<span>Sign Out</span></button></div></div></header><div class="c6-shell"><main id="main" tabindex="-1">${state.error ? `<p class="integration-error" role="alert">${esc(state.error)}</p>` : ""}${state.refreshError ? `<p class="integration-error" data-refresh-error role="alert">${esc(state.refreshError)} ${button("Try again", "reload", "", "c6-text-link")}` : ""}${recovery()}${content}</main></div>${nav(r.page)}`;
   bindActivityControls();
   const n = app.querySelector(".mobile-nav");
   app.after(n);
@@ -2029,7 +2040,6 @@ function displayClient({ navigation = false } = {}) {
   if (!cached) return null;
   state.workspace = cached.workspace;
   state.model = portalModel(cached.workspace);
-  state.loading = false;
   render();
   if (navigation)
     document.querySelector("#main")?.focus({ preventScroll: true });
@@ -2048,6 +2058,7 @@ function observeClient() {
         readPage: ({ after }) =>
           api(
             `/api/document-interactions?${new URLSearchParams({ practiceId: session.practiceId, ...(after ? { after } : {}) })}`,
+            { background: true },
           ),
         handle: (e) => {
           notice(
@@ -2069,7 +2080,7 @@ function observeClient() {
   // This independent feedback feed never delays screen navigation.
   state.feedback.synchronize().catch(() => {});
 }
-async function refreshClientData({ latest = false } = {}) {
+async function refreshClientData({ latest = false, background = false } = {}) {
   if (
     !state.health?.clientData ||
     state.session?.actor.role !== "client" ||
@@ -2079,18 +2090,14 @@ async function refreshClientData({ latest = false } = {}) {
   if (state.clientDataRead) {
     if (!latest) return state.clientDataRead;
     await state.clientDataRead;
-    return refreshClientData({ latest: true });
+    return refreshClientData({ latest, background });
   }
   const session = state.session,
     owner = captureRead(),
     request = clientDataRequest();
-  const activityLoader =
-    route(location.hash).page === "activity"
-      ? setTimeout(() => showActivitySync(true), 180)
-      : null;
   const run = (async () => {
     try {
-      const data = await api(request.path);
+      const data = await api(request.path, { background });
       if (
         !ownsRead(owner) ||
         state.session !== session ||
@@ -2132,8 +2139,6 @@ async function refreshClientData({ latest = false } = {}) {
         "The latest database section could not be read. Showing the last successful section; try again.";
       if (presentationCurrent()) render();
     } finally {
-      clearTimeout(activityLoader);
-      showActivitySync(false);
       if (state.clientDataRead === run) state.clientDataRead = null;
     }
   })();
@@ -2144,6 +2149,7 @@ function hasUnsavedClientSettings() {
   const profile = state.clientData?.practice ?? {};
   const profileForm = document.querySelector("#profile-settings-form");
   if (profileForm) {
+    if (profileForm.querySelector("[aria-busy=true]")) return true;
     return [
       ["fullName", profile.clientName],
       ["companyName", profile.name],
@@ -2158,6 +2164,7 @@ function hasUnsavedClientSettings() {
     "#notification-preferences-form",
   );
   if (!preferencesForm) return false;
+  if (preferencesForm.querySelector("[aria-busy=true]")) return true;
   const savedPreferences = profile.notificationPreferences ?? {};
   return ["weeklyProgressDigest", "marketingUpdates", "surveysFeedback"].some(
     (name) =>
@@ -2186,7 +2193,7 @@ function hasUnsavedSupportRequest() {
     draft.epoch === owner.epoch
   );
 }
-async function refreshClient() {
+async function refreshClient({ background = false } = {}) {
   if (!presentationCurrent()) {
     if (ownsRead(state.pendingRead)) return;
     invalidateSharedSession();
@@ -2213,7 +2220,7 @@ async function refreshClient() {
         throw Object.assign(Error("Client data source is unavailable."), {
           status: 503,
         });
-      const bootstrap = await api("/api/bootstrap");
+      const bootstrap = await api("/api/bootstrap", { background });
       if (!owns()) {
         abandon();
         return;
@@ -2229,8 +2236,8 @@ async function refreshClient() {
         );
       if (state.health?.clientData) {
         const request = clientDataRequest(),
-          data = await api(request.path);
-        if (!owns()) return;
+          data = await api(request.path, { background });
+        if (!owns() || clientDataRequest().path !== request.path) return;
         if (
           !data ||
           !Array.isArray(data.providers) ||
@@ -2285,6 +2292,17 @@ async function refreshClient() {
     if (bootstrapRead === run) bootstrapRead = null;
   }
 }
+function showPageLoading(message, { keepShell = false } = {}) {
+  const status = `<div class="portal-page-loading" role="status"><span class="portal-page-spinner" aria-hidden="true"></span><span>${esc(message)}</span></div>`;
+  const main = keepShell ? app.querySelector("#main") : null;
+  if (main) {
+    main.setAttribute("aria-busy", "true");
+    main.innerHTML = status;
+  } else {
+    app.innerHTML = `<main id="main" tabindex="-1" aria-busy="true">${status}</main>`;
+  }
+}
+
 async function load({
   navigation = false,
   bootstrap,
@@ -2319,15 +2337,20 @@ async function load({
         if (!cached.fresh) void refreshClient();
         return;
       }
-      // Do not leave the previous enrollment visible under the new URL.
-      if (clientDataRequest().section === "application") {
-        const main = app.querySelector("#main");
-        if (main) {
-          main.setAttribute("aria-busy", "true");
-          main.innerHTML =
-            '<p class="portal-loading" role="status">Loading enrollment details…</p>';
-        }
-      }
+      dialog.close();
+      state.notificationsOpen = false;
+      for (const popover of app.querySelectorAll(
+        "#c6-notification-popover, #c6-profile-menu",
+      ))
+        popover.hidden = true;
+      for (const trigger of app.querySelectorAll(
+        '[data-action="notifications"], [data-action="profile-menu"]',
+      ))
+        trigger.setAttribute("aria-expanded", "false");
+      showPageLoading("Loading page…", { keepShell: true });
+    } else if (navigation && state.session && presentationCurrent()) {
+      document.querySelector("body > .mobile-nav")?.remove();
+      showPageLoading("Loading the operations workspace…");
     }
     // A private response must retain its captured scope through actor assignment,
     // cache installation and the final render. Cold/null-session reads have no exemption.
@@ -2336,8 +2359,8 @@ async function load({
       if (state.model) {
         state.workspace = null;
         state.model = null;
-        app.innerHTML =
-          '<main id="main" tabindex="-1"><p role="status">Checking the authorized workspace…</p></main>';
+        document.querySelector("body > .mobile-nav")?.remove();
+        showPageLoading("Checking your workspace…");
       }
     }
     const current = bootstrap ?? (await api("/api/bootstrap"));
@@ -2362,6 +2385,7 @@ async function load({
         throw Error("Client data response is invalid.");
       state.clientData = data;
       state.clientDataKey = request.path;
+      state.refreshError = "";
     }
     if (
       state.session &&
@@ -2396,7 +2420,7 @@ async function load({
       if (state.health?.clientData) {
         clearInterval(state.clientDataRefreshTimer);
         state.clientDataRefreshTimer = setInterval(() => {
-          void refreshClientData();
+          void refreshClientData({ background: true });
         }, 15000);
       }
       observeClient();
@@ -2413,8 +2437,7 @@ async function load({
     state.feedback?.dispose();
     state.feedback = null;
     document.querySelector("body > .mobile-nav")?.remove();
-    app.innerHTML =
-      '<main id="main" tabindex="-1"><p role="status">Loading the authorized operations workspace…</p></main>';
+    showPageLoading("Loading the operations workspace…");
     const workspace = await api(
       `/api/workspace?${new URLSearchParams({ practiceId, screen, page: r.page })}`,
     );
@@ -2455,7 +2478,6 @@ async function load({
       history.replaceState({ portal: 1 }, "", canonical);
     state.workspace = workspace;
     state.model = portalModel(workspace);
-    state.loading = false;
     render();
     if (navigation)
       document.querySelector("#main")?.focus({ preventScroll: true });
@@ -2471,17 +2493,16 @@ async function load({
       error.status !== 401 &&
       error.status !== 403 &&
       presentationCurrent() &&
+      state.clientDataKey === clientDataRequest().path &&
       state.workspace &&
       state.model
     ) {
-      state.loading = false;
       state.refreshError =
         "Could not refresh this database section. Showing the last successful section; try again.";
       render();
       return;
     }
     clearClient();
-    state.loading = false;
     state.model = null;
     state.workspace = null;
     state.feedback?.dispose();
@@ -2537,8 +2558,10 @@ function open(title, html) {
     ? `<header class="dialog-header"><div><h2 id="dialog-title">${esc(title)}</h2></div><button type="button" class="icon-button" data-action="close" aria-label="Close">${icon("close")}</button></header><div class="dialog-body">${html}</div>`
     : `<button type="button" class="internal-dialog-close" data-action="close" aria-label="Close popup" title="Close">${icon("close")}</button>${intakeChooser ? html : `<h2 id="dialog-title">${esc(title)}</h2>${html}<div class="integration-button-row">${button("Close", "close", "", "c6-text-link")}</div>`}`;
   if (!dialog.open) dialog.showModal();
+  mountRequestProgress();
 }
 dialog.addEventListener("close", () => {
+  mountRequestProgress();
   if (
     dialogOpener?.matches?.(
       '[data-action="add-practice"], [data-action="edit-practice"]',
@@ -2623,6 +2646,7 @@ function renderPracticeIntakeWizard() {
     draft.step,
     `<section class="internal-intake-panel">${form}${draft.step === 4 ? '<p class="internal-intake-save-note">This saves the practice, providers, payer selections, and document checklist.</p>' : ""}<footer class="internal-intake-footer">${previous}<button type="button" class="internal-intake-next" data-action="intake-step-next">${nextLabel} <span aria-hidden="true">›</span></button></footer></section>`,
   );
+  mountRequestProgress();
 }
 function renderPracticeProfileStep(practice, data, states) {
   const group = practice.credentialingType === "group";
@@ -2867,7 +2891,7 @@ function showLocalDocumentForm(
       : requested
         ? "Upload the required document"
         : "Upload a document",
-    `<form id="local-document-form" class="portal-form"><input type="hidden" name="recordId" value="${esc(recordId)}"><input type="hidden" name="requirementId" value="${esc(requested?.id ?? "")}"><input type="hidden" name="replace" value="${replaceExisting ? "true" : "false"}"><p>Accepted format: UTF-8 .txt · max 20 KB.</p>${requested ? `<p class="c6-sheet-context">${esc(requested.name)} · ${replaceExisting ? "The new file replaces the saved copy and returns this same record to review." : "This upload updates the required record and keeps its provider relation."}</p><input type="hidden" name="providerId" value="${esc(requested.providerId)}"><p class="c6-footnote">Provider: ${esc(requested.provider ?? "Clinic provider")}</p>` : `<label for="local-doc-provider">Provider</label><select id="local-doc-provider" name="providerId" required>${providers.map((p) => `<option value="${esc(p.id)}" ${p.id === providerId ? "selected" : ""}>${esc(p.name)}</option>`).join("")}</select>`}<label for="local-doc-file">Text file (.txt)</label><input id="local-doc-file" name="file" type="file" accept="text/plain,.txt" required><details class="c6-sheet-detail"><summary>Add a comment (optional)</summary><label for="local-doc-comment">Comment</label><textarea id="local-doc-comment" name="comment" maxlength="1000" rows="3"></textarea></details><progress id="local-upload-progress" max="3" value="0" aria-label="Upload and refresh progress"></progress><p id="local-upload-stage" class="local-upload-stage" role="status" aria-live="polite"></p><p id="local-form-error" role="alert"></p><button type="submit" class="c6-primary"><span class="local-upload-spinner" data-local-upload-spinner hidden aria-hidden="true"></span><span data-local-upload-label>${replaceExisting ? "Replace and send for review" : requested ? "Upload and update required record" : "Upload document"}</span></button></form>`,
+    `<form id="local-document-form" class="portal-form"><input type="hidden" name="recordId" value="${esc(recordId)}"><input type="hidden" name="requirementId" value="${esc(requested?.id ?? "")}"><input type="hidden" name="replace" value="${replaceExisting ? "true" : "false"}"><p>Accepted format: UTF-8 .txt · max 20 KB.</p>${requested ? `<p class="c6-sheet-context">${esc(requested.name)} · ${replaceExisting ? "The new file replaces the saved copy and returns this same record to review." : "This upload updates the required record and keeps its provider relation."}</p><input type="hidden" name="providerId" value="${esc(requested.providerId)}"><p class="c6-footnote">Provider: ${esc(requested.provider ?? "Clinic provider")}</p>` : `<label for="local-doc-provider">Provider</label><select id="local-doc-provider" name="providerId" required>${providers.map((p) => `<option value="${esc(p.id)}" ${p.id === providerId ? "selected" : ""}>${esc(p.name)}</option>`).join("")}</select>`}<label for="local-doc-file">Text file (.txt)</label><input id="local-doc-file" name="file" type="file" accept="text/plain,.txt" required><details class="c6-sheet-detail"><summary>Add a comment (optional)</summary><label for="local-doc-comment">Comment</label><textarea id="local-doc-comment" name="comment" maxlength="1000" rows="3"></textarea></details><progress id="local-upload-progress" max="3" value="0" aria-label="Upload and refresh progress"></progress><p id="local-upload-stage" class="local-upload-stage" role="status" aria-live="polite"></p><p id="local-form-error" role="alert"></p><button type="submit" class="c6-primary"><span data-local-upload-label>${replaceExisting ? "Replace and send for review" : requested ? "Upload and update required record" : "Upload document"}</span></button></form>`,
   );
 }
 async function uploadLocalDocument(data, onRefresh) {
@@ -3391,16 +3415,22 @@ async function submit(form) {
             destination.hash)
         )
           throw Error("The mediated upload target could not be confirmed.");
-        const saved = await fetch(intent.upload.url, {
-          method: "PUT",
-          body: bytes,
-          headers: {
-            "Content-Type": "text/plain",
-            ...(mediated ? intent.upload.headers : {}),
-          },
-          credentials: mediated ? "same-origin" : "omit",
-          redirect: "error",
-        });
+        const finish = startRequestProgress();
+        let saved;
+        try {
+          saved = await fetch(intent.upload.url, {
+            method: "PUT",
+            body: bytes,
+            headers: {
+              "Content-Type": "text/plain",
+              ...(mediated ? intent.upload.headers : {}),
+            },
+            credentials: mediated ? "same-origin" : "omit",
+            redirect: "error",
+          });
+        } finally {
+          finish();
+        }
         if (!owns()) return;
         if (!saved.ok)
           throw Error(
@@ -3642,7 +3672,6 @@ document.addEventListener(
       submitLabel =
         submit?.querySelector("[data-local-upload-label]")?.textContent ??
         submit?.textContent,
-      spinner = form.querySelector("[data-local-upload-spinner]"),
       label = submit?.querySelector("[data-local-upload-label]"),
       error = form.querySelector("#local-form-error");
     // Keep progress centered over the open dialog while the request is running.
@@ -3650,7 +3679,7 @@ document.addEventListener(
     uploadOverlay.className = "local-upload-overlay";
     uploadOverlay.setAttribute("role", "status");
     uploadOverlay.setAttribute("aria-live", "polite");
-    uploadOverlay.innerHTML = `<div class="local-upload-overlay-card"><span class="local-upload-overlay-spinner" aria-hidden="true"></span><strong>Saving your document</strong><p data-upload-overlay-message>Checking the selected file…</p><progress max="3" value="1" aria-label="Upload progress"></progress></div>`;
+    uploadOverlay.innerHTML = `<div class="local-upload-overlay-card"><span class="portal-page-spinner" aria-hidden="true"></span><strong>Saving your document</strong><p data-upload-overlay-message>Checking the selected file…</p><progress max="3" value="1" aria-label="Upload progress"></progress></div>`;
     const uploadMessage = uploadOverlay.querySelector(
       "[data-upload-overlay-message]",
     );
@@ -3660,7 +3689,6 @@ document.addEventListener(
       submit.setAttribute("aria-busy", "true");
     }
     form.setAttribute("aria-busy", "true");
-    if (spinner) spinner.hidden = false;
     try {
       const stage = form.querySelector("#local-upload-stage"),
         progress = form.querySelector("#local-upload-progress"),
@@ -3733,7 +3761,6 @@ document.addEventListener(
       form.removeAttribute("aria-busy");
       uploadOverlay.remove();
       form.querySelector("#local-upload-stage")?.classList.remove("is-busy");
-      if (spinner) spinner.hidden = true;
     }
   },
   true,
@@ -3865,6 +3892,8 @@ document.addEventListener(
     }
     const action = target.dataset.action,
       id = target.dataset.id;
+    const finish =
+      action === "local-document-download" ? startRequestProgress() : null;
     try {
       if (action === "local-add-document")
         showLocalDocumentForm(id, target.dataset.documentId ?? "");
@@ -3925,6 +3954,8 @@ document.addEventListener(
       }
     } catch (error) {
       notice(localActionMessage(error));
+    } finally {
+      finish?.();
     }
   },
   true,
@@ -4006,23 +4037,19 @@ document.addEventListener("submit", async (event) => {
   if (!profileForm.reportValidity()) return;
   const owner = captureRead(),
     session = state.session,
+    generation = state.generation,
     expectedProfileId = state.clientData?.practice?.id,
     button = profileForm.querySelector("button[type=submit]"),
     feedback = profileForm.querySelector("#profile-settings-feedback"),
     values = Object.fromEntries(new FormData(profileForm));
+  const originalButtonMarkup = button.innerHTML;
   const clean = (value) => String(value ?? "").trim();
   button.disabled = true;
   button.setAttribute("aria-busy", "true");
-  button.textContent = "Saving changes…";
+  button.textContent = isNotificationPreferences
+    ? "Saving preferences…"
+    : "Saving changes…";
   feedback.textContent = "";
-  const progress = document.createElement("div");
-  progress.className = "profile-save-progress";
-  progress.setAttribute("role", "status");
-  progress.setAttribute("aria-live", "polite");
-  progress.innerHTML =
-    '<span class="profile-save-spinner" aria-hidden="true"></span><span>Saving your profile…</span>';
-  app.querySelector("#main")?.prepend(progress);
-  progress.scrollIntoView({ block: "start", behavior: "smooth" });
   try {
     const result = await api("/api/client-data/profile", {
       method: "PUT",
@@ -4063,24 +4090,29 @@ document.addEventListener("submit", async (event) => {
       throw Object.assign(Error("The profile save could not be confirmed."), {
         code: "PROFILE_SAVE_UNCONFIRMED",
       });
-    state.clientData = { ...state.clientData, practice: result.practice };
-    state.clientDataKey = clientDataRequest().path;
+    if (state.clientData?.practice?.id === expectedProfileId)
+      state.clientData = { ...state.clientData, practice: result.practice };
+    if (state.generation !== generation) return;
     if (isNotificationPreferences) {
       render();
       const savedFeedback = app.querySelector("#profile-settings-feedback");
       if (savedFeedback)
         savedFeedback.textContent = "Notification preferences saved.";
     } else {
-      progress.innerHTML =
-        '<span class="profile-save-spinner" aria-hidden="true"></span><span>Profile saved. Returning to your overview…</span>';
       // Keep a clear success message visible after the home screen loads.
       notice("Profile saved successfully.");
       navigateClient("#/client/home");
     }
   } catch (error) {
-    if (!ownsRead(owner) || state.session !== session) return;
-    progress.remove();
-    feedback.textContent =
+    if (
+      !ownsRead(owner) ||
+      state.session !== session ||
+      state.generation !== generation
+    )
+      return;
+    const currentFeedback = app.querySelector("#profile-settings-feedback");
+    if (!currentFeedback) return;
+    currentFeedback.textContent =
       error.code === "LOCAL_DATABASE_WRITE_DENIED"
         ? "Profile edits are not enabled for this account yet. Ask your administrator to enable them."
         : error.code === "LOCAL_INPUT_INVALID"
@@ -4089,11 +4121,10 @@ document.addEventListener("submit", async (event) => {
             : "Check the required profile fields and try again."
           : error.message;
   } finally {
-    progress.remove();
     if (profileForm.isConnected) {
       button.disabled = false;
       button.removeAttribute("aria-busy");
-      button.innerHTML = `Save changes ${icon("arrow")}`;
+      button.innerHTML = originalButtonMarkup;
     }
   }
 });
@@ -4305,9 +4336,14 @@ document.addEventListener("click", async (event) => {
       state.pending?.command.key === key
     );
   };
+  const action = b.dataset.action;
+  const finish = ["review-preview", "staff-document-preview", "download"].includes(
+    action,
+  )
+    ? startRequestProgress()
+    : null;
   try {
-    const action = b.dataset.action,
-      id = b.dataset.id,
+    const id = b.dataset.id,
       practiceId = b.dataset.practiceId;
     if (action === "portal-request-review") {
       if (state.session?.actor.role !== "admin")
@@ -4416,8 +4452,7 @@ document.addEventListener("click", async (event) => {
         );
       b.disabled = true;
       b.setAttribute("aria-busy", "true");
-      b.innerHTML =
-        '<span class="internal-button-spinner" aria-hidden="true"></span>Deleting provider…';
+      b.textContent = "Deleting provider…";
       const result = await api(
         `/api/staff-data/providers/${encodeURIComponent(id)}?${new URLSearchParams({ practiceId })}`,
         { method: "DELETE" },
@@ -4901,12 +4936,21 @@ document.addEventListener("click", async (event) => {
       open("Add provider", clientProviderForm(state.viewModel ?? state.model));
       restoreProviderDraft(dialog.querySelector("#client-provider-form"));
     } else if (action === "view-notification") {
-      event.preventDefault();
-      event.stopImmediatePropagation();
-      state.activityFilter = "notification";
-      state.activityPage = 0;
-      state.activitySearch = "";
-      navigateClient("#/client/activity");
+      const notification = state.viewModel?.history?.find(
+        (entry) =>
+          entry.displayContext?.category === "notification" &&
+          entry.displayContext.notificationId === id,
+      );
+      if (!notification)
+        throw Error("This notification is no longer available.");
+      open(
+        notification.summary,
+        `<p class="c6-sheet-context">${esc(date(notification.at))}</p>${
+          notification.clientDetails
+            ? `<p>${esc(notification.clientDetails)}</p>`
+            : ""
+        }`,
+      );
     } else if (
       action === "mark-notification-read" ||
       action === "mark-all-notifications-read"
@@ -5106,6 +5150,8 @@ document.addEventListener("click", async (event) => {
       state.error = e.message;
       render();
     }
+  } finally {
+    finish?.();
   }
 });
 document.addEventListener("keydown", (event) => {
@@ -5166,7 +5212,8 @@ app.addEventListener(
 window.addEventListener("hashchange", () => load({ navigation: true }));
 const initialHealth = health();
 window.addEventListener("focus", () => {
-  if (state.session?.actor.role === "client") void refreshClient();
+  if (state.session?.actor.role === "client")
+    void refreshClient({ background: true });
 });
 if (!location.hash) history.replaceState({ portal: 1 }, "", "#/client/home");
 await load();
