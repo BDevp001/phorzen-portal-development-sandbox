@@ -1233,23 +1233,31 @@ function documents(m) {
         status === "action" && doc.providerId
           ? `<button type="button" class="c6-primary" data-action="local-add-document" data-id="${esc(doc.providerId)}" data-document-id="${esc(doc.id)}">Upload document ${icon("arrow")}</button>`
           : "";
-      const saved = doc.hasFile
-        ? `<a class="c6-text-link" href="/api/client-data/documents/${encodeURIComponent(doc.id)}" target="_blank" rel="noopener noreferrer">View saved file</a>`
-        : "";
+      const saved =
+        doc.hasFile && doc.fileAvailable !== false
+          ? `<a class="c6-text-link" href="/api/client-data/documents/${encodeURIComponent(doc.id)}" target="_blank" rel="noopener noreferrer">View saved file</a>`
+          : "";
       const replace =
         doc.hasFile && doc.required && ["approved", "review"].includes(status)
           ? `<button type="button" class="c6-text-link" data-action="local-replace-document" data-id="${esc(doc.providerId)}" data-document-id="${esc(doc.id)}">Replace document</button>`
+          : "";
+      const reupload =
+        doc.hasFile &&
+        doc.fileAvailable === false &&
+        !doc.required &&
+        doc.providerId
+          ? `<button type="button" class="c6-text-link" data-action="local-add-document" data-id="${esc(doc.providerId)}">Upload a new copy</button>`
           : "";
       return `<article class="local-doc-row local-doc-record is-${appearance.tone}">
       <div class="local-doc-row-head">
         <strong>${esc(doc.name)}</strong>
         <span class="local-doc-status is-${appearance.tone}">${esc(appearance.label)}</span>
       </div>
-      <p>${esc(doc.provider ?? "Practice-wide")} · ${doc.required ? "Required" : "Optional"} · ${doc.hasFile ? "File saved" : "No file attached"}</p>
+      <p>${esc(doc.provider ?? "Practice-wide")} · ${doc.required ? "Required" : "Optional"} · ${doc.fileAvailable === false && doc.hasFile ? "Saved file unavailable" : doc.hasFile ? "File saved" : "No file attached"}</p>
       ${status === "action" && doc.note ? `<p>${esc(doc.note)}</p>` : ""}
       ${doc.comment ? `<p class="local-doc-note">Upload comment: ${esc(doc.comment)}</p>` : ""}
       ${doc.updatedAt ? `<small>Updated ${esc(date(doc.updatedAt))}</small>` : ""}
-      ${upload || saved || replace ? `<div class="local-doc-file-actions">${upload}${saved}${replace}</div>` : ""}
+      ${upload || saved || replace || reupload ? `<div class="local-doc-file-actions">${upload}${saved}${replace}${reupload}</div>` : ""}
       ${status === "action" && !doc.providerId ? '<p class="c6-footnote">This request needs a provider link before upload.</p>' : ""}
     </article>`;
     })

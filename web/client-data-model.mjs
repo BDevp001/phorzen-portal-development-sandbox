@@ -187,6 +187,7 @@ export function clientDataModel(base, data) {
       databaseNote: d.note,
       databaseDocument: true,
       hasFile: !!d.hasFile,
+      fileAvailable: d.hasFile && d.fileAvailable !== false,
       required: !!d.required,
       applicationIds: applications
         .filter((a) => a.providerId === d.providerId)

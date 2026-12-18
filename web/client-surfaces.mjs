@@ -118,7 +118,7 @@ export function documentStatusSheet(m, r, ui) {
         : r.approvedVersionId
           ? "Your copy is reviewed."
           : "Your document history.",
-    html: `<p class="c6-sheet-context">${esc(documentContext(m, r.id).scope)}</p><p>${r.databaseDocument ? `${esc(r.databaseNote ?? "Database document record")}${r.hasFile ? " · A text file is attached." : " · No file is attached."}` : p.pending ? "Your copy is saved. Your team reviews this version next; no re-upload is needed." : p.needsClient ? "Your team has an open request for an updated copy. An earlier approved version can remain valid without closing this request." : "Each saved receipt and review stays with its exact version."}</p>${r.databaseDocument && r.hasFile ? ui.button("View saved file", "local-document-download", r.id, "c6-text-link") : ""}${p.needsClient ? docButton(m, r, ui) : ""}${current ? ui.button("View saved file", "download", current.id, "c6-text-link") : ""}${p.optional && optional ? `<details class="c6-sheet-detail"><summary>Optional replacement</summary><p>Adding another copy does not change the review of the existing version.</p>${ui.button("Add another copy (optional)", "action", optional.id, "c6-text-link")}</details>` : ""}${documentHistory(r, ui.date)}`,
+    html: `<p class="c6-sheet-context">${esc(documentContext(m, r.id).scope)}</p><p>${r.databaseDocument ? `${esc(r.databaseNote ?? "Database document record")}${r.fileAvailable ? " · A file is attached." : r.hasFile ? " · The saved file is unavailable." : " · No file is attached."}` : p.pending ? "Your copy is saved. Your team reviews this version next; no re-upload is needed." : p.needsClient ? "Your team has an open request for an updated copy. An earlier approved version can remain valid without closing this request." : "Each saved receipt and review stays with its exact version."}</p>${r.databaseDocument && r.fileAvailable ? `<a class="c6-text-link" href="/api/client-data/documents/${encodeURIComponent(r.id)}" target="_blank" rel="noopener noreferrer">View saved file</a>` : ""}${p.needsClient ? docButton(m, r, ui) : ""}${current && !r.databaseDocument ? ui.button("View saved file", "download", current.id, "c6-text-link") : ""}${p.optional && optional ? `<details class="c6-sheet-detail"><summary>Optional replacement</summary><p>Adding another copy does not change the review of the existing version.</p>${ui.button("Add another copy (optional)", "action", optional.id, "c6-text-link")}</details>` : ""}${documentHistory(r, ui.date)}`,
   };
 }
 export function historyPage(m, ui, options = {}) {
@@ -210,9 +210,8 @@ export function notificationsPopover(m, ui) {
   };
 }
 export function supportPage(m, ui, draft = {}, requestDraft = {}, threadId) {
-  const owner = m.databaseRecords
-      ? "Maya"
-      : (m.practice.ownerName?.split(" · ")[0] ?? "your team"),
+  const ownerName = m.databaseRecords ? null : m.practice.ownerName,
+    owner = ownerName?.split(" · ")[0] || "Your credentialing team",
     open = m.actions.find((a) => a.kind === "support.open"),
     topics = [
       "My document request",
@@ -236,17 +235,14 @@ export function supportPage(m, ui, draft = {}, requestDraft = {}, threadId) {
       ? `<section class="c6-profile c6-support-new"><h2>Start a support request</h2><p>Choose a topic and tell your practice team what you need.</p><form id="local-create-support-form" class="portal-form" ${requestDraft.ticketId ? `data-ticket-id="${esc(requestDraft.ticketId)}"` : ""}><label for="new-support-category">Topic</label><select id="new-support-category" name="category" required><option value="general" ${!requestDraft.category || requestDraft.category === "general" ? "selected" : ""}>General question</option><option value="documents" ${requestDraft.category === "documents" ? "selected" : ""}>Document request</option><option value="enrollment" ${requestDraft.category === "enrollment" ? "selected" : ""}>Payer enrollment</option><option value="practice" ${requestDraft.category === "practice" ? "selected" : ""}>Practice details</option></select><label for="new-support-subject">Subject</label><input id="new-support-subject" name="subject" maxlength="160" required placeholder="Briefly describe your question" value="${esc(requestDraft.subject ?? "")}"><label for="new-support-description">Message</label><textarea id="new-support-description" name="description" rows="4" maxlength="4000" required placeholder="Share the details your team needs…">${esc(requestDraft.description ?? "")}</textarea><p id="new-support-error" role="alert"></p><p class="c6-footnote">Saved in your practice conversation. No email or external message is sent.</p><button class="c6-primary" type="submit">Send support request ${ui.icon("arrow")}</button></form></section>`
       : "";
   return `<header class="c6-page-title">${threadId ? ui.link("← All support conversations", "support") : ""}<p class="c6-overline">Your practice</p><h1>Support</h1><p>Ask your credentialing team a question or follow up on an existing request.</p></header><div class="c6-specialist"><span class="c6-avatar c6-maya" aria-hidden="true">${
-    m.databaseRecords
-      ? "M"
-      : m.practice.ownerName
-        ? esc(
-            owner
-              .split(/\s+/)
-              .filter(Boolean)
-              .slice(0, 2)
-              .map((n) => n[0])
-              .join(""),
-          )
-        : ui.icon("help")
-  }</span><span><strong>${esc(m.databaseRecords ? "Maya" : m.practice.ownerName ? owner : "Your credentialing team")}</strong><small>Your whole-practice specialist</small></span></div>${createTicket}${m.databaseRecords ? conversationSection : open ? `<form id="command-form" class="portal-form portal-inline-support" data-action-id="${esc(open.id)}"><label for="support-topic">What’s it about?</label><select id="support-topic" name="subject">${[...new Set([...topics, subject])].map((t) => `<option ${t === subject ? "selected" : ""}>${esc(t)}</option>`).join("")}</select><label for="support-message">Your message</label><textarea id="support-message" name="text" required maxlength="2000" rows="5" placeholder="Tell your team what you need a hand with…">${esc(draft.text ?? "")}</textarea><p id="form-error" role="alert"></p><p class="c6-footnote">Use fictional information. This demo saves your conversation in the sandbox and sends no email or notification.</p><button class="c6-primary" type="submit">Save demo message ${ui.icon("arrow")}</button><details class="c6-sheet-detail"><summary>Link an enrollment (optional)</summary><label for="support-application">Which enrollment?</label><select id="support-application" name="applicationId"><option value="">Practice question</option>${m.applications.map((a) => `<option value="${esc(a.id)}" ${draft.applicationId === a.id ? "selected" : ""}>${esc(a.provider)} · ${esc(a.payer)}</option>`).join("")}</select></details><p class="c6-draft-status">${draft.text ? "Your unsent draft is kept in this session." : ""}</p></form>` : "<p>No new conversation action is available in this scope."}${m.databaseRecords ? "" : conversationSection}`;
+    ownerName
+      ? esc(
+          owner
+            .split(/\s+/)
+            .slice(0, 2)
+            .map((name) => name[0])
+            .join(""),
+        )
+      : ui.icon("help")
+  }</span><span><strong>${esc(owner)}</strong><small>Practice support</small></span></div>${createTicket}${m.databaseRecords ? conversationSection : open ? `<form id="command-form" class="portal-form portal-inline-support" data-action-id="${esc(open.id)}"><label for="support-topic">What’s it about?</label><select id="support-topic" name="subject">${[...new Set([...topics, subject])].map((t) => `<option ${t === subject ? "selected" : ""}>${esc(t)}</option>`).join("")}</select><label for="support-message">Your message</label><textarea id="support-message" name="text" required maxlength="2000" rows="5" placeholder="Tell your team what you need a hand with…">${esc(draft.text ?? "")}</textarea><p id="form-error" role="alert"></p><p class="c6-footnote">Use fictional information. This demo saves your conversation in the sandbox and sends no email or notification.</p><button class="c6-primary" type="submit">Save demo message ${ui.icon("arrow")}</button><details class="c6-sheet-detail"><summary>Link an enrollment (optional)</summary><label for="support-application">Which enrollment?</label><select id="support-application" name="applicationId"><option value="">Practice question</option>${m.applications.map((a) => `<option value="${esc(a.id)}" ${draft.applicationId === a.id ? "selected" : ""}>${esc(a.provider)} · ${esc(a.payer)}</option>`).join("")}</select></details><p class="c6-draft-status">${draft.text ? "Your unsent draft is kept in this session." : ""}</p></form>` : "<p>No new conversation action is available in this scope."}${m.databaseRecords ? "" : conversationSection}`;
 }

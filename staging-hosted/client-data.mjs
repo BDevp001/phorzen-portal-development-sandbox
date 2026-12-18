@@ -302,21 +302,6 @@ export function createSupabaseClientData({
           rows("insurance_status_events", tables.events, clientFilter, ctx),
           rows("payer_followups", tables.followups, clientFilter, ctx),
         ]);
-        if (section === "overview" || section === "activity")
-          [data.notifications, data.emailLogs] = await Promise.all([
-            rows(
-              "notifications",
-              "id,type,title,message,read,created_at",
-              { user_id: `eq.${clientId}` },
-              ctx,
-            ),
-            rows(
-              "email_log",
-              tables.email,
-              { target_user_id: `eq.${clientId}`, status: "eq.demo_only" },
-              ctx,
-            ),
-          ]);
       } else if (section === "provider") {
         [data.providers, data.enrollments, data.documents] = await Promise.all([
           rows(
@@ -546,7 +531,27 @@ export function createSupabaseClientData({
             catalogEnrollments.map((row) => row.state_id).filter(Boolean),
           ),
         ];
-      [data.payers, data.plans, data.states] = await Promise.all([
+      [
+        data.notifications,
+        data.emailLogs,
+        data.payers,
+        data.plans,
+        data.states,
+      ] = await Promise.all([
+        rows(
+          "notifications",
+          tables.notifications,
+          { user_id: `eq.${clientId}` },
+          ctx,
+        ),
+        ["overview", "activity"].includes(section)
+          ? rows(
+              "email_log",
+              tables.email,
+              { target_user_id: `eq.${clientId}`, status: "eq.demo_only" },
+              ctx,
+            )
+          : [],
         payerIds.length
           ? rows(
               "insurance_payers",
@@ -574,7 +579,17 @@ export function createSupabaseClientData({
       ]);
       await principal.revalidateSession();
       try {
-        return buildClientDataResponse({ profile, ...data });
+        return buildClientDataResponse({
+          profile,
+          ...data,
+          documents: data.documents.map((document) => ({
+            ...document,
+            file_available: clientObjectKey(
+              document.file_path,
+              `portal-v2-sandbox/${principal.subject}/${clientId}/${document.id}`,
+            ),
+          })),
+        });
       } catch (error) {
         if (error?.code === "CLIENT_DATA_RELATION_INVALID") fail(error.code);
         throw error;
@@ -788,56 +803,31 @@ export function createSupabaseClientData({
       input,
       { token, signal } = {},
     ) {
-      const profile = await clientFor(principal, token, signal),
-        clientId = profile.id,
-        ticketId = asUuid(ticketValue, "ticketId"),
+      await clientFor(principal, token, signal);
+      const ticketId = asUuid(ticketValue, "ticketId"),
         messageId = asUuid(input?.messageId, "messageId"),
         comment = asText(input?.comment, "comment", 2000);
-      const marker = `[Client comment id=${messageId} at=`;
-      for (let attempt = 0; attempt < 2; attempt++) {
-        const found = await rows(
-          "support_tickets",
-          "id,description,status",
-          { id: `eq.${ticketId}`, client_id: `eq.${clientId}` },
-          { token, signal },
-        );
-        if (found.length !== 1) fail("LOCAL_SUPPORT_TICKET_NOT_FOUND", 404);
-        const old = found[0].description ?? "";
-        if (old.includes(marker)) {
-          await principal.revalidateSession();
-          return { ticketId, messageId, replayed: true };
-        }
-        if (
-          ["closed", "resolved"].includes(String(found[0].status).toLowerCase())
-        )
-          fail("SUPPORT_CONVERSATION_CLOSED", 409);
-        const description = `${old}\n\n${marker}${new Date().toISOString()}]\n${comment}`;
-        const updated = await request(
-          "support_tickets",
-          "id,description,updated_at",
-          {
-            id: `eq.${ticketId}`,
-            client_id: `eq.${clientId}`,
-            description: `eq.${old}`,
-          },
-          {
-            token,
-            signal,
-            method: "PATCH",
-            body: {
-              description,
-              status: "open",
-              updated_at: new Date().toISOString(),
-            },
-            prefer: "return=representation",
-          },
-        );
-        if (updated.length === 1) {
-          await principal.revalidateSession();
-          return { ticketId, messageId, replayed: false };
-        }
+      const saved = await rpc(
+        "portal_append_client_support_reply",
+        { p_ticket_id: ticketId, p_message_id: messageId, p_comment: comment },
+        { token, signal },
+      );
+      if (saved.ok !== true) {
+        if (saved.code === "LOCAL_SUPPORT_TICKET_NOT_FOUND")
+          fail(saved.code, 404);
+        if (saved.code === "SUPPORT_CONVERSATION_CLOSED") fail(saved.code, 409);
+        if (saved.code === "CLIENT_DATA_ACCESS_DENIED") fail(saved.code, 403);
+        if (saved.code === "LOCAL_INPUT_INVALID") fail(saved.code, 400);
+        fail("CLIENT_DATA_RESPONSE_INVALID");
       }
-      fail("CLIENT_DATA_WRITE_CONFLICT", 409);
+      if (
+        saved.ticketId !== ticketId ||
+        saved.messageId !== messageId ||
+        typeof saved.replayed !== "boolean"
+      )
+        fail("CLIENT_DATA_RESPONSE_INVALID");
+      await principal.revalidateSession();
+      return { ticketId, messageId, replayed: saved.replayed };
     },
     async uploadDocument(principal, input, { token, signal } = {}) {
       const profile = await clientFor(principal, token, signal),
