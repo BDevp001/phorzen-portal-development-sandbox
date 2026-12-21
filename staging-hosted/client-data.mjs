@@ -654,21 +654,31 @@ export function createSupabaseClientData({
         throw error;
       }
     },
-    async updateProfile(principal, input, { token, signal } = {}) {
+    async updateProfile(
+      principal,
+      input,
+      { token, signal, preferencesOnly = false } = {},
+    ) {
       const profile = await clientFor(principal, token, signal);
-      const fullName = asText(input?.fullName, "fullName", 120),
-        companyName = asText(input?.companyName, "companyName", 160),
-        npi = asText(input?.npi, "npi", 10, { optional: true }),
-        taxId = asText(input?.taxId, "taxId", 32, { optional: true }),
-        preferences = input?.notificationPreferences;
-      if (npi && !/^\d{10}$/.test(npi)) fail("LOCAL_INPUT_INVALID", 400);
+      const preferences = input?.notificationPreferences;
+      const changes = {};
+      if (!preferencesOnly) {
+        const npi = asText(input?.npi, "npi", 10, { optional: true });
+        if (npi && !/^\d{10}$/.test(npi)) fail("LOCAL_INPUT_INVALID", 400);
+        Object.assign(changes, {
+          full_name: asText(input?.fullName, "fullName", 120),
+          company_name: asText(input?.companyName, "companyName", 160),
+          npi,
+          tax_id: asText(input?.taxId, "taxId", 32, { optional: true }),
+        });
+      }
       const allowed = new Set([
         "weeklyProgressDigest",
         "marketingUpdates",
         "surveysFeedback",
       ]);
       if (
-        preferences !== undefined &&
+        (preferencesOnly || preferences !== undefined) &&
         (!preferences ||
           typeof preferences !== "object" ||
           Array.isArray(preferences) ||
@@ -677,11 +687,11 @@ export function createSupabaseClientData({
           ))
       )
         fail("LOCAL_INPUT_INVALID", 400);
-      // Keep unrelated preference keys, matching the local JSONB merge.
-      const notificationPreferences = {
-        ...(profile.notification_preferences ?? {}),
-        ...(preferences ?? {}),
-      };
+      if (preferences !== undefined)
+        changes.notification_preferences = {
+          ...(profile.notification_preferences ?? {}),
+          ...preferences,
+        };
       const saved = await request(
         "profiles",
         tables.profile,
@@ -690,13 +700,7 @@ export function createSupabaseClientData({
           token,
           signal,
           method: "PATCH",
-          body: {
-            full_name: fullName,
-            company_name: companyName,
-            npi,
-            tax_id: taxId,
-            notification_preferences: notificationPreferences,
-          },
+          body: changes,
           prefer: "return=representation",
         },
       );

@@ -1177,15 +1177,23 @@ export function createLocalClientData({ database, uploadStore }) {
       await principal.revalidateSession();
       return { ok: true, ...result };
     },
-    async updateProfile(principal, input) {
+    async updateProfile(principal, input, { preferencesOnly = false } = {}) {
       await scope(principal);
-      const fullName = asText(input?.fullName, "fullName", 120),
-        companyName = asText(input?.companyName, "companyName", 160),
-        npi = asText(input?.npi, "npi", 10, { optional: true }),
-        taxId = asText(input?.taxId, "taxId", 32, { optional: true }),
+      const fullName = preferencesOnly
+          ? null
+          : asText(input?.fullName, "fullName", 120),
+        companyName = preferencesOnly
+          ? null
+          : asText(input?.companyName, "companyName", 160),
+        npi = preferencesOnly
+          ? null
+          : asText(input?.npi, "npi", 10, { optional: true }),
+        taxId = preferencesOnly
+          ? null
+          : asText(input?.taxId, "taxId", 32, { optional: true }),
         notificationPreferences = input?.notificationPreferences;
       if (npi && !/^\d{10}$/.test(npi)) fail("LOCAL_INPUT_INVALID", 400);
-      if (notificationPreferences !== undefined) {
+      if (preferencesOnly || notificationPreferences !== undefined) {
         const allowedPreferences = new Set([
           "weeklyProgressDigest",
           "marketingUpdates",
@@ -1206,18 +1214,15 @@ export function createLocalClientData({ database, uploadStore }) {
         database.transaction(async (query) => {
           const updated = await query(
             `UPDATE public.profiles
-             SET full_name=$1,company_name=$2,npi=$3,tax_id=$4,
-                 notification_preferences=COALESCE(notification_preferences,'{}'::jsonb)||COALESCE($5::jsonb,'{}'::jsonb)
-             WHERE id=$6 AND role::text='client'
+             SET notification_preferences=COALESCE(notification_preferences,'{}'::jsonb)||$1::jsonb
+                 ${preferencesOnly ? "" : ", full_name=$3,company_name=$4,npi=$5,tax_id=$6"}
+             WHERE id=$2 AND role::text='client'
                AND lower(email) LIKE '%@synthetic.invalid'
              RETURNING id,company_name,full_name,email,npi,tax_id,notification_preferences,role::text AS role`,
             [
-              fullName,
-              companyName,
-              npi,
-              taxId,
               JSON.stringify(notificationPreferences ?? {}),
               principal.subject,
+              ...(preferencesOnly ? [] : [fullName, companyName, npi, taxId]),
             ],
           );
           if (updated.rowCount !== 1) fail("CLIENT_PROFILE_UNAVAILABLE", 403);

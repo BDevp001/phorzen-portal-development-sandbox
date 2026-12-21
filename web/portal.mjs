@@ -1075,7 +1075,7 @@ function notificationPreferencesPage(m) {
     preferences = profile.notificationPreferences ?? {},
     option = (key, title, description) =>
       `<label class="notification-pref-row"><span><strong>${title}</strong><small>${description}</small></span><input class="notification-pref-switch" type="checkbox" name="${key}" ${preferences[key] === true ? "checked" : ""}></label>`;
-  return `<div class="c6-page-title profile-settings-title"><a class="c6-text-link" href="#/client/settings">${icon("arrow")} Back to Settings</a><p class="c6-overline">Account</p><h1>Notification Preferences</h1><p>Manage which optional updates you want recorded for your account.</p></div><section class="c6-profile-settings-card notification-preferences-card"><p class="notification-pref-note"><strong>Required alerts stay on.</strong> Security notifications, credentialing reminders, and document rejections cannot be turned off.</p><form id="notification-preferences-form" class="portal-form"><input type="hidden" name="fullName" value="${esc(profile.clientName ?? m.actor.name)}"><input type="hidden" name="companyName" value="${esc(profile.name ?? "")}"><input type="hidden" name="npi" value="${esc(profile.npi ?? "")}"><input type="hidden" name="taxId" value="${esc(profile.taxId ?? "")}">${option("weeklyProgressDigest", "Weekly Progress Digest", "A weekly summary of credentialing progress and outstanding tasks.")}${option("marketingUpdates", "Marketing & Updates", "News about Phorzen features and company updates.")}<div class="notification-pref-row notification-pref-push"><span><strong>Browser Push Notifications</strong><small>Instant alerts on this device.</small></span><button type="button" disabled aria-disabled="true">Unavailable</button></div>${option("surveysFeedback", "Surveys & Feedback", "Occasional requests to share feedback about your experience.")}<p class="notification-pref-note notification-pref-delivery">Your choices are saved to your profile. Email and browser push delivery are not enabled in this portal.</p><p class="profile-settings-feedback" id="profile-settings-feedback" role="status" aria-live="polite"></p><button class="c6-primary" type="submit">Save Preferences</button></form></section>`;
+  return `<div class="c6-page-title profile-settings-title"><a class="c6-text-link" href="#/client/settings">${icon("arrow")} Back to Settings</a><p class="c6-overline">Account</p><h1>Notification Preferences</h1><p>Manage which optional updates you want recorded for your account.</p></div><section class="c6-profile-settings-card notification-preferences-card"><p class="notification-pref-note"><strong>Required alerts stay on.</strong> Security notifications, credentialing reminders, and document rejections cannot be turned off.</p><form id="notification-preferences-form" class="portal-form">${option("weeklyProgressDigest", "Weekly Progress Digest", "A weekly summary of credentialing progress and outstanding tasks.")}${option("marketingUpdates", "Marketing & Updates", "News about Phorzen features and company updates.")}<div class="notification-pref-row notification-pref-push"><span><strong>Browser Push Notifications</strong><small>Instant alerts on this device.</small></span><button type="button" disabled aria-disabled="true">Unavailable</button></div>${option("surveysFeedback", "Surveys & Feedback", "Occasional requests to share feedback about your experience.")}<p class="notification-pref-note notification-pref-delivery">Your choices are saved to your profile. Email and browser push delivery are not enabled in this portal.</p><p class="profile-settings-feedback" id="profile-settings-feedback" role="status" aria-live="polite"></p><button class="c6-primary" type="submit">Save Preferences</button></form></section>`;
 }
 function payerNextStep(application, m) {
   const related = m.requirements.filter((request) =>
@@ -4049,28 +4049,23 @@ document.addEventListener("submit", async (event) => {
     : "Saving changes…";
   feedback.textContent = "";
   try {
+    const notificationPreferences = isNotificationPreferences
+      ? Object.fromEntries(
+          ["weeklyProgressDigest", "marketingUpdates", "surveysFeedback"].map(
+            (key) => [key, profileForm.elements.namedItem(key).checked],
+          ),
+        )
+      : null;
     const result = await api("/api/client-data/profile", {
-      method: "PUT",
-      data: {
-        fullName: values.fullName,
-        companyName: values.companyName,
-        npi: values.npi,
-        taxId: values.taxId,
-        ...(isNotificationPreferences
-          ? {
-              notificationPreferences: Object.fromEntries(
-                [
-                  "weeklyProgressDigest",
-                  "marketingUpdates",
-                  "surveysFeedback",
-                ].map((key) => [
-                  key,
-                  profileForm.elements.namedItem(key).checked,
-                ]),
-              ),
-            }
-          : {}),
-      },
+      method: isNotificationPreferences ? "PATCH" : "PUT",
+      data: isNotificationPreferences
+        ? { notificationPreferences }
+        : {
+            fullName: values.fullName,
+            companyName: values.companyName,
+            npi: values.npi,
+            taxId: values.taxId,
+          },
     });
     if (!ownsRead(owner) || state.session !== session) return;
     // The session actor ID and database profile ID are different identifiers.
@@ -4079,6 +4074,11 @@ document.addEventListener("submit", async (event) => {
       result?.ok !== true ||
       !expectedProfileId ||
       result.practice?.id !== expectedProfileId ||
+      (notificationPreferences &&
+        Object.entries(notificationPreferences).some(
+          ([key, value]) =>
+            result.practice.notificationPreferences?.[key] !== value,
+        )) ||
       (!isNotificationPreferences &&
         (clean(result.practice?.clientName) !== clean(values.fullName) ||
           clean(result.practice?.name) !== clean(values.companyName) ||
@@ -4335,9 +4335,11 @@ document.addEventListener("click", async (event) => {
     );
   };
   const action = b.dataset.action;
-  const finish = ["review-preview", "staff-document-preview", "download"].includes(
-    action,
-  )
+  const finish = [
+    "review-preview",
+    "staff-document-preview",
+    "download",
+  ].includes(action)
     ? startRequestProgress()
     : null;
   try {

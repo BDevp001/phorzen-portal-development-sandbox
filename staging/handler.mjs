@@ -479,7 +479,7 @@ export function createHandler({
         );
       }
       if (
-        request.method === "PUT" &&
+        ["PUT", "PATCH"].includes(request.method) &&
         url.pathname === "/api/client-data/profile"
       ) {
         if (!clientData || typeof clientData.updateProfile !== "function")
@@ -487,7 +487,11 @@ export function createHandler({
         const saved = await clientData.updateProfile(
           principal,
           await body(request),
-          { token: accessToken(request), signal: request.signal },
+          {
+            token: accessToken(request),
+            signal: request.signal,
+            preferencesOnly: request.method === "PATCH",
+          },
         );
         return json(200, saved);
       }
