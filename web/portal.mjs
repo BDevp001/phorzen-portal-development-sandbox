@@ -295,7 +295,7 @@ function navigateClient(hash) {
   state.notificationsOpen = false;
   dialog.close();
   window.scrollTo({ top: 0, behavior: "instant" });
-  load({ navigation: true });
+  return load({ navigation: true });
 }
 
 const pendingKey = (actorId = state.session?.actor.id) =>
@@ -1265,6 +1265,15 @@ function documents(m) {
         status === "action" && doc.providerId
           ? `<button type="button" class="c6-primary" data-action="local-add-document" data-id="${esc(doc.providerId)}" data-document-id="${esc(doc.id)}">Upload document ${icon("arrow")}</button>`
           : "";
+      const needsProvider = status === "action" && !doc.providerId;
+      const help = needsProvider
+        ? button(
+            "Get help with this document",
+            "local-document-help",
+            doc.id,
+            "c6-text-link",
+          )
+        : "";
       const saved = doc.hasFile
         ? `<a class="c6-text-link" href="/api/client-data/documents/${encodeURIComponent(doc.id)}" target="_blank" rel="noopener noreferrer">View saved file</a>`
         : "";
@@ -1282,7 +1291,8 @@ function documents(m) {
       ${doc.comment ? `<p class="local-doc-note">Upload comment: ${esc(doc.comment)}</p>` : ""}
       ${doc.updatedAt ? `<small>Updated ${esc(date(doc.updatedAt))}</small>` : ""}
       ${upload || saved || replace ? `<div class="local-doc-file-actions">${upload}${saved}${replace}</div>` : ""}
-      ${status === "action" && !doc.providerId ? '<p class="c6-footnote">This request needs a provider link before upload.</p>' : ""}
+      ${needsProvider ? '<p class="c6-footnote">Ask your practice team to link this request to a provider so you can upload the file.</p>' : ""}
+      ${help ? `<div class="local-doc-file-actions">${help}</div>` : ""}
     </article>`;
     })
     .join("");
@@ -2078,7 +2088,11 @@ function observeClient() {
   // This independent feedback feed never delays screen navigation.
   state.feedback.synchronize().catch(() => {});
 }
-async function refreshClientData({ latest = false, background = false } = {}) {
+async function refreshClientData({
+  latest = false,
+  background = false,
+  failureMessage = "The latest database section could not be read. Showing the last successful section; try again.",
+} = {}) {
   if (
     !state.health?.clientData ||
     state.session?.actor.role !== "client" ||
@@ -2088,7 +2102,7 @@ async function refreshClientData({ latest = false, background = false } = {}) {
   if (state.clientDataRead) {
     if (!latest) return state.clientDataRead;
     await state.clientDataRead;
-    return refreshClientData({ latest, background });
+    return refreshClientData({ latest, background, failureMessage });
   }
   const session = state.session,
     owner = captureRead(),
@@ -2122,6 +2136,7 @@ async function refreshClientData({ latest = false, background = false } = {}) {
         !keepSupportRequestDraft
       )
         render();
+      return true;
     } catch (error) {
       if (
         !ownsRead(owner) ||
@@ -2133,9 +2148,9 @@ async function refreshClientData({ latest = false, background = false } = {}) {
         invalidateSharedSession();
         return;
       }
-      state.refreshError =
-        "The latest database section could not be read. Showing the last successful section; try again.";
+      state.refreshError = failureMessage;
       if (presentationCurrent()) render();
+      return false;
     } finally {
       if (state.clientDataRead === run) state.clientDataRead = null;
     }
@@ -2891,11 +2906,6 @@ function showLocalDocumentForm(
         : "Upload a document",
     `<form id="local-document-form" class="portal-form"><input type="hidden" name="recordId" value="${esc(recordId)}"><input type="hidden" name="requirementId" value="${esc(requested?.id ?? "")}"><input type="hidden" name="replace" value="${replaceExisting ? "true" : "false"}"><p>Accepted format: UTF-8 .txt · max 20 KB.</p>${requested ? `<p class="c6-sheet-context">${esc(requested.name)} · ${replaceExisting ? "The new file replaces the saved copy and returns this same record to review." : "This upload updates the required record and keeps its provider relation."}</p><input type="hidden" name="providerId" value="${esc(requested.providerId)}"><p class="c6-footnote">Provider: ${esc(requested.provider ?? "Clinic provider")}</p>` : `<label for="local-doc-provider">Provider</label><select id="local-doc-provider" name="providerId" required>${providers.map((p) => `<option value="${esc(p.id)}" ${p.id === providerId ? "selected" : ""}>${esc(p.name)}</option>`).join("")}</select>`}<label for="local-doc-file">Text file (.txt)</label><input id="local-doc-file" name="file" type="file" accept="text/plain,.txt" required><details class="c6-sheet-detail"><summary>Add a comment (optional)</summary><label for="local-doc-comment">Comment</label><textarea id="local-doc-comment" name="comment" maxlength="1000" rows="3"></textarea></details><progress id="local-upload-progress" max="3" value="0" aria-label="Upload and refresh progress"></progress><p id="local-upload-stage" class="local-upload-stage" role="status" aria-live="polite"></p><p id="local-form-error" role="alert"></p><button type="submit" class="c6-primary"><span data-local-upload-label>${replaceExisting ? "Replace and send for review" : requested ? "Upload and update required record" : "Upload document"}</span></button></form>`,
   );
-}
-async function uploadLocalDocument(data, onRefresh) {
-  await api("/api/client-data/documents", { method: "POST", data });
-  onRefresh?.();
-  await refreshClientData();
 }
 function practiceInputMessage(field) {
   return (
@@ -3702,15 +3712,23 @@ document.addEventListener(
       const bytes = await file.arrayBuffer();
       validateDemoTextFile(file, bytes);
       const content = new TextDecoder("utf-8", { fatal: true }).decode(bytes);
-      const values = Object.fromEntries(new FormData(form));
+      const values = Object.fromEntries(new FormData(form)),
+        owner = captureRead(),
+        session = state.session,
+        sectionPath = clientDataRequest().path;
+      const stillHere = () =>
+        ownsRead(owner) &&
+        state.session === session &&
+        clientDataRequest().path === sectionPath;
       if (stage)
         stage.textContent = "Step 2 of 3 · Uploading file and saving document…";
       if (uploadMessage)
         uploadMessage.textContent = "Uploading the file and saving its record…";
       uploadOverlay.querySelector("progress").value = 2;
       if (label) label.textContent = "Saving document…";
-      await uploadLocalDocument(
-        {
+      await api("/api/client-data/documents", {
+        method: "POST",
+        data: {
           recordId: values.recordId,
           requirementId: values.requirementId || undefined,
           name: file.name,
@@ -3719,16 +3737,24 @@ document.addEventListener(
           content,
           replace: values.replace === "true",
         },
-        () => {
-          if (stage)
-            stage.textContent = "Step 3 of 3 · Refreshing the document list…";
-          if (progress) progress.value = 2;
-          if (uploadMessage)
-            uploadMessage.textContent = "Refreshing your document list…";
-        },
-      );
-      if (progress) progress.value = 3;
-      dialog.close();
+      });
+      if (!stillHere()) return;
+      if (stage) stage.textContent = "Step 3 of 3 · Refreshing documents…";
+      if (uploadMessage)
+        uploadMessage.textContent =
+          "Document saved. Refreshing your documents…";
+      const refreshed = await refreshClientData({
+        latest: true,
+        failureMessage:
+          "Your document was saved, but this page could not refresh. Select Try again to load the saved file.",
+      });
+      if (!stillHere()) return;
+      if (progress && refreshed) progress.value = 3;
+      if (form.isConnected) dialog.close();
+      if (refreshed === false) {
+        notice("Document saved. The page could not refresh. Select Try again.");
+        return;
+      }
       notice(
         values.replace === "true"
           ? "Replacement saved. This required document is awaiting review again."
@@ -3897,7 +3923,40 @@ document.addEventListener(
         showLocalDocumentForm(id, target.dataset.documentId ?? "");
       else if (action === "local-replace-document")
         showLocalDocumentForm(id, target.dataset.documentId ?? "", true);
-      else if (action === "local-doc-summary") {
+      else if (action === "local-document-help") {
+        const documentRequest = state.clientData.documents?.find(
+          (doc) => doc.id === id,
+        );
+        if (
+          !documentRequest ||
+          documentRequest.providerId ||
+          clientDocumentPhase(documentRequest) !== "action"
+        )
+          throw Error(
+            "This document request has changed. Refresh Documents and try again.",
+          );
+        const hasDraft = hasUnsavedSupportRequest();
+        if (!hasDraft)
+          state.clientSupportRequestDraft = {
+            ...currentSupportOwner(),
+            values: {
+              category: "documents",
+              subject: `Link a provider for ${documentRequest.name}`.slice(
+                0,
+                160,
+              ),
+              description: `Please link the document request “${documentRequest.name}” to the correct provider so I can upload the file.\n\nDocument request ID: ${documentRequest.id}`,
+            },
+          };
+        await navigateClient("#/client/support");
+        const subject = app.querySelector("#new-support-subject");
+        if (!subject) return;
+        subject.focus();
+        if (hasDraft)
+          notice(
+            "Your existing support draft is still here. Finish it before starting another request.",
+          );
+      } else if (action === "local-doc-summary") {
         const filter = target.dataset.filter ?? id;
         state.localDocumentFilter = [
           "all",
