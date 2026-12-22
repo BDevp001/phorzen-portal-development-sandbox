@@ -693,7 +693,7 @@ export function createSupabaseStaffData({
           needWork
             ? rows(
                 "work_items",
-                "id,task_type,source_type,source_id,client_id,provider_id,client_insurance_id,assigned_staff_id,status,priority,generated_reason,completed_at,updated_at",
+                "id,task_type,source_type,source_id,client_id,provider_id,client_insurance_id,assigned_staff_id,status,priority,generated_reason,completed_at,updated_at,hard_due_date",
                 teamFilter,
                 { token, signal },
               )
@@ -822,6 +822,7 @@ export function createSupabaseStaffData({
           status: row.status,
           statusLabel: row.status,
           generatedReason: row.generated_reason,
+          hardDueDate: row.hard_due_date,
           completedAt: row.completed_at,
           updatedAt: row.updated_at,
           documentId: document?.id,

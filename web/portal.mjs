@@ -32,12 +32,14 @@ import {
   internalRoute,
   internalHash,
   internalScreen,
+  internalModel,
 } from "./internal-model.mjs";
 import {
   renderInternalWorkspace,
   internalReviewContext,
   internalUnavailable,
   internalReceiptRecovery,
+  staffDocumentReviewContext,
 } from "./internal-workspace.mjs";
 import { createInternalRecovery } from "./internal-recovery.mjs";
 import {
@@ -2443,7 +2445,12 @@ async function load({
     const r = internalRoute(location.hash, session.actor.role),
       hash = internalHash(r);
     if (location.hash !== hash) history.replaceState({ portal: 1 }, "", hash);
-    const practiceId = r.practiceId ?? session.practiceId,
+    // Let the local database select the first authorized assignment for an unscoped route.
+    const practiceId =
+        r.practiceId ??
+        (state.health?.clientDataMode === "local-postgres"
+          ? undefined
+          : session.practiceId),
       screen = internalScreen(r);
     state.workspace = null;
     state.model = null;
@@ -4846,29 +4853,64 @@ document.addEventListener("click", async (event) => {
       );
     } else if (action === "reload") await load();
     else if (action === "approve-document") {
-      if (state.session?.actor.role === "client" || !id)
+      if (!state.session || state.session.actor.role === "client" || !id)
         throw Error("This review is not available for this account.");
+      const row = internalModel(state.workspace).rows.find(
+        (item) =>
+          item.documentId === id &&
+          item.actions.some((review) => review.kind === "document.approve"),
+      );
+      if (!row)
+        throw Error(
+          "This document is no longer available for review. Refresh Documents and try again.",
+        );
+      open(
+        "Review document",
+        staffDocumentReviewContext(row, crypto.randomUUID()),
+      );
+    } else if (action === "confirm-document-approval") {
+      const review = b.closest("[data-review-id]"),
+        error = review?.querySelector("[data-staff-review-error]");
       if (
-        !window.confirm(
-          "Approve this document? The decision and review history will be saved.",
-        )
+        !review ||
+        !state.session ||
+        state.session.actor.role === "client" ||
+        !id ||
+        b.disabled
       )
         return;
+      if (error) error.hidden = true;
       b.disabled = true;
+      b.setAttribute("aria-busy", "true");
+      b.textContent = "Approving…";
       const result = await api(
         `/api/staff-data/documents/${encodeURIComponent(id)}`,
         {
           method: "POST",
-          data: { reviewId: crypto.randomUUID(), decision: "approve" },
+          data: { reviewId: review.dataset.reviewId, decision: "approve" },
         },
       );
-      if (!owns()) return;
+      if (!owns() || !b.isConnected) return;
+      dialog.close();
+      const approvedRoute = location.hash;
       await load();
-      notice(
-        result.replayed
-          ? "This document was already approved."
-          : "Document approved and review recorded.",
-      );
+      if (!presentationCurrent() || approvedRoute !== location.hash) return;
+      const next = state.workspace
+        ? internalModel(state.workspace).rows.find(
+            (row) =>
+              row.documentId !== id &&
+              row.actions.some((review) => review.kind === "document.approve"),
+          )
+        : null;
+      const message = result.replayed
+        ? "This document was already approved."
+        : "Document approved and review recorded.";
+      if (next) {
+        open(
+          "Review saved",
+          `<p role="status">${message}</p><button type="button" class="internal-primary" data-action="approve-document" data-id="${esc(next.documentId)}">Review next document</button>`,
+        );
+      } else notice(message);
     } else if (action === "internal-page") {
       state.internalQueuePage = Math.max(
         0,
@@ -5184,6 +5226,17 @@ document.addEventListener("click", async (event) => {
       b.disabled = false;
       b.innerHTML = buttonMarkup;
     }
+    const reviewError = b
+      .closest("[data-review-id]")
+      ?.querySelector("[data-staff-review-error]");
+    if (reviewError) {
+      reviewError.textContent =
+        e.code === "STAFF_DOCUMENT_NOT_REVIEWABLE"
+          ? "This document changed before the review was saved. Refresh and check its current status."
+          : e.message;
+      reviewError.hidden = false;
+      return;
+    }
     notice(
       e.code === "PRACTICE_INPUT_INVALID"
         ? practiceInputMessage(e.field)
@@ -5316,6 +5369,7 @@ document.addEventListener("change", (event) => {
         id: undefined,
         segment: undefined,
         status: undefined,
+        priority: undefined,
         requirementId: undefined,
         view: openDetails ? "details" : route.view,
       }),

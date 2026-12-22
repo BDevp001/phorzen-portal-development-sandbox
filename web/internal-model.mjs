@@ -10,6 +10,12 @@ export const internalStatuses = Object.freeze({
   waiting: "Waiting",
   completed: "Completed",
 });
+export const internalPriorities = Object.freeze({
+  overdue: "Overdue",
+  due_today: "Due today",
+  waiting_on_client: "Waiting on client",
+});
+
 const pages = new Set([
   "dashboard",
   "performance",
@@ -123,7 +129,14 @@ export function internalRoute(hash, role) {
     if (
       [...p.keys()].some(
         (k) =>
-          !["practice", "segment", "status", "requirement", "view"].includes(k),
+          ![
+            "practice",
+            "segment",
+            "status",
+            "priority",
+            "requirement",
+            "view",
+          ].includes(k),
       ) ||
       [...p.keys()].some((k) => p.getAll(k).length !== 1)
     )
@@ -131,6 +144,7 @@ export function internalRoute(hash, role) {
     const practiceId = p.get("practice") ?? undefined,
       segment = p.get("segment") ?? undefined,
       status = p.get("status") ?? undefined,
+      priority = p.get("priority") ?? undefined,
       requirementId = p.get("requirement") ?? undefined,
       view = p.get("view") ?? undefined;
     if (
@@ -145,7 +159,11 @@ export function internalRoute(hash, role) {
       ) ||
       (segment && !Object.hasOwn(internalSegments, segment)) ||
       (status && !Object.hasOwn(internalStatuses, status)) ||
-      (parts[1] && page !== "application")
+      (priority &&
+        (role !== "staff" ||
+          page !== "actions" ||
+          !Object.hasOwn(internalPriorities, priority))) ||
+      (parts[1] && !["application", "support"].includes(page))
     )
       throw Error();
     return {
@@ -154,6 +172,7 @@ export function internalRoute(hash, role) {
       ...(parts[1] ? { id: parts[1] } : {}),
       ...(segment ? { segment } : {}),
       ...(status ? { status } : {}),
+      ...(priority ? { priority } : {}),
       ...(requirementId ? { requirementId } : {}),
       ...(view ? { view } : {}),
     };
@@ -168,6 +187,7 @@ export function internalHash(r) {
     ["practice", r.practiceId],
     ["segment", r.segment],
     ["status", r.status],
+    ["priority", r.page === "actions" ? r.priority : undefined],
     ["requirement", r.requirementId],
     ["view", r.view],
   ])
@@ -192,10 +212,10 @@ const creditTypes = Object.freeze({
   "payer.followup-completed": "followup",
   "followup.completed": "followup",
 });
-const day = (instant) => {
+export function internalWorkDay(instant, timeZone = "Asia/Karachi") {
   try {
     return new Intl.DateTimeFormat("en-CA", {
-      timeZone: "Asia/Karachi",
+      timeZone,
       year: "numeric",
       month: "2-digit",
       day: "2-digit",
@@ -203,7 +223,13 @@ const day = (instant) => {
   } catch {
     return "Unknown";
   }
-};
+}
+function providersFromApplications(applications) {
+  return [...new Set(applications.map((application) => application.provider))]
+    .filter((name) => typeof name === "string" && name.trim())
+    .map((name) => ({ full_name: name }));
+}
+
 /** Projection only. Inputs must be the server-authorized workspace, never raw state. */
 export function internalModel(w) {
   const d = w?.data;
@@ -219,11 +245,11 @@ export function internalModel(w) {
     if (
       !Array.isArray(s.rows) ||
       !Array.isArray(s.ledger) ||
-      !Array.isArray(s.providers) ||
       !Array.isArray(s.documents) ||
       !Array.isArray(s.tickets)
     )
       throw Error("INTERNAL_WORKSPACE_REQUIRED");
+    const hasProviderDirectory = Array.isArray(s.providers);
     return {
       actor: d.actor,
       practice: d.practice,
@@ -248,7 +274,10 @@ export function internalModel(w) {
       credits: { review: 0, followup: 0, submission: 0 },
       navigation: navigationFor(d.actor.role),
       databaseRecords: true,
-      providers: s.providers,
+      providers: hasProviderDirectory
+        ? s.providers
+        : providersFromApplications(d.applications ?? []),
+      providerDirectoryPartial: !hasProviderDirectory,
       documents: s.documents,
       tickets: s.tickets,
       workItems: s.workItems ?? [],
@@ -290,7 +319,7 @@ export function internalModel(w) {
       actorId: e.actorId,
       occurredAt: e.occurredAt,
       recordedAt: e.recordedAt,
-      staffCreditDay: day(e.occurredAt),
+      staffCreditDay: internalWorkDay(e.occurredAt),
       summary: e.summary,
       ...(e.requirementId ? { requirementId: e.requirementId } : {}),
       ...(e.applicationId ? { applicationId: e.applicationId } : {}),
@@ -349,6 +378,11 @@ export function internalModel(w) {
       requirementId: r.id,
       taskId: r.taskId,
       purpose: r.purpose ?? "prerequisite",
+      waitingOnClient:
+        group === "waiting" &&
+        !paused &&
+        !matchingProof &&
+        (requestOpen || !currentApproved),
       status: paused
         ? "Paused for this scope"
         : matchingProof
@@ -478,9 +512,27 @@ export function internalModel(w) {
       submission: ledger.filter((e) => e.kind === "submission").length,
     },
     navigation: navigationFor(d.actor.role),
+    providers: providersFromApplications(apps),
+    providerDirectoryPartial: true,
     management: null,
   };
 }
+export function internalQueueTiming(row, today) {
+  if (
+    row.paused ||
+    row.group === "completed" ||
+    row.completedAt ||
+    ["cancelled", "canceled", "resolved", "rejected"].includes(
+      String(row.status ?? "").toLowerCase(),
+    )
+  )
+    return null;
+  const due = row.hardDueDate;
+  if (!/^\d{4}-\d{2}-\d{2}$/.test(due ?? "")) return null;
+  if (today === "Unknown") return null;
+  return due < today ? "overdue" : due === today ? "due_today" : null;
+}
+
 export function internalRows(m, r) {
   const segment =
     r.page === "documents"

@@ -5,6 +5,9 @@ import {
   internalHash,
   internalSegments,
   internalStatuses,
+  internalPriorities,
+  internalQueueTiming,
+  internalWorkDay,
 } from "./internal-model.mjs";
 import { managementPage } from "./internal-management-pages.mjs";
 const label = {
@@ -67,7 +70,7 @@ function context(row) {
     : "<span>Practice document</span>";
 }
 function table(m, rows, pending) {
-  return `<div class="internal-table-scroll"><table class="internal-table internal-work-table"><caption class="sr-only">Work for ${esc(m.practice.name)}</caption><thead><tr><th scope="col">Work / evidence</th><th scope="col">Provider / payer</th><th scope="col">Current state</th><th scope="col">Next action</th></tr></thead><tbody>${rows.map((row) => `<tr data-work-id="${esc(row.id)}"><th scope="row"><strong>${esc(row.title)}</strong>${row.version ? `<small>Version ${row.version.number} · ${esc(row.version.fileName)}</small>${versionLink(row.version)}` : ""}${row.hasFile && row.documentId ? `<button type="button" class="internal-link" data-action="staff-document-preview" data-id="${esc(row.documentId)}">View uploaded file</button><pre class="internal-file-preview" data-staff-document-preview hidden></pre>` : ""}${row.completedAt ? `<small>Occurred ${esc(date(row.completedAt))}<br>Recorded ${esc(date(row.recordedAt))}<br>By ${esc(row.completedBy === m.actor.id ? m.actor.name : row.completedBy)}</small>` : ""}</th><td class="internal-context">${context(row)}</td><td><span class="internal-state" data-state="${row.group}">${esc(row.status)}</span>${row.blockers?.length ? `<small>${row.blockers.map(esc).join("<br>")}</small>` : ""}</td><td><div class="internal-row-actions">${row.actions.map((a) => (a.kind === "document.approve" ? `<button type="button" class="internal-action" data-action="approve-document" data-id="${esc(a.documentId)}" ${pending ? "disabled" : ""}>${esc(a.label)}</button>` : act(a, !!pending))).join("") || '<span class="internal-muted">No additional manual update</span>'}</div></td></tr>`).join("") || '<tr><td colspan="4" class="internal-empty">No records match these filters.</td></tr>'}</tbody></table></div>`;
+  return `<div class="internal-table-scroll"><table class="internal-table internal-work-table"><caption class="sr-only">Work for ${esc(m.practice.name)}</caption><thead><tr><th scope="col">Work / evidence</th><th scope="col">Provider / payer</th><th scope="col">Current state</th><th scope="col">Next action</th></tr></thead><tbody>${rows.map((row) => `<tr data-work-id="${esc(row.id)}"><th scope="row"><strong>${esc(row.title)}</strong>${row.version ? `<small>Version ${row.version.number} · ${esc(row.version.fileName)}</small>${versionLink(row.version)}` : ""}${row.hasFile && row.documentId && !row.actions.some((a) => a.kind === "document.approve") ? `<button type="button" class="internal-link" data-action="staff-document-preview" data-id="${esc(row.documentId)}">View uploaded file</button><pre class="internal-file-preview" data-staff-document-preview hidden></pre>` : ""}${row.completedAt ? `<small>Occurred ${esc(date(row.completedAt))}<br>Recorded ${esc(date(row.recordedAt))}<br>By ${esc(row.completedBy === m.actor.id ? m.actor.name : row.completedBy)}</small>` : ""}</th><td class="internal-context">${context(row)}</td><td><span class="internal-state" data-state="${row.group}">${esc(row.status)}</span>${row.timing ? `<small>${esc(internalPriorities[row.timing])} · ${esc(row.hardDueDate)}</small>` : ""}${row.waitingOnClient && row.group === "waiting" ? "<small>Waiting on client</small>" : ""}${row.blockers?.length ? `<small>${row.blockers.map(esc).join("<br>")}</small>` : ""}</td><td><div class="internal-row-actions">${row.actions.map((a) => (a.kind === "document.approve" && a.documentId ? `<button type="button" class="internal-action" data-action="approve-document" data-id="${esc(a.documentId)}" ${pending ? "disabled" : ""}>Review document</button>` : act(a, !!pending))).join("") || '<span class="internal-muted">No additional manual update</span>'}</div></td></tr>`).join("") || '<tr><td colspan="4" class="internal-empty">No records match these filters.</td></tr>'}</tbody></table></div>`;
 }
 function tabs(m, r) {
   return `<section class="internal-journey" aria-label="Practice, provider and work context"><div class="internal-journey-step"><small>Practice</small><strong>${esc(m.practice.name)}</strong></div><div class="internal-journey-arrow" aria-hidden="true">→</div><div class="internal-journey-step">${link("Provider directory", r, { page: "practices", view: "providers", segment: undefined, status: undefined, requirementId: undefined })}<small>Provider and state-license context</small></div><div class="internal-journey-arrow" aria-hidden="true">→</div><div class="internal-journey-work"><small>Work tabs</small><nav class="internal-tabs" aria-label="Practice work sections">${[
@@ -91,14 +94,15 @@ function tabs(m, r) {
     .join("")}</nav></div></section>`;
 }
 function reviewTools(r, list, selectedStatus) {
+  const isActionTracker = r.page === "actions";
   return `<div class="internal-list-tools">
-    <label>Search reviews<input type="search" data-internal-search
+    <label>${isActionTracker ? "Search work" : "Search reviews"}<input type="search" data-internal-search
       placeholder="Search documents, providers, or payers" value="${esc(list.search ?? "")}"></label>
     <label>Status<select data-internal-filter>
-      <option value="all" ${selectedStatus === "all" ? "selected" : ""}>All reviews</option>
+      <option value="all" ${selectedStatus === "all" ? "selected" : ""}>${isActionTracker ? "All work" : "All reviews"}</option>
       <option value="needs_action" ${selectedStatus === "needs_action" ? "selected" : ""}>Needs action</option>
       <option value="waiting" ${selectedStatus === "waiting" ? "selected" : ""}>Waiting</option>
-      <option value="completed" ${selectedStatus === "completed" ? "selected" : ""}>Recorded reviews</option>
+      <option value="completed" ${selectedStatus === "completed" ? "selected" : ""}>${isActionTracker ? "Completed" : "Recorded reviews"}</option>
     </select></label>
     <label>Per page<select data-internal-page-size>
       <option value="5" ${(list.pageSize ?? 5) === 5 ? "selected" : ""}>5 records</option>
@@ -139,6 +143,33 @@ function queue(m, r, pending, list = {}) {
         .toLowerCase()
         .includes(searchText),
     );
+  }
+
+  let priorities = "";
+  if (m.actor.role === "staff" && r.page === "actions") {
+    const today = internalWorkDay(Date.now(), m.practice.timeZone);
+    rows = rows.map((row) => ({
+      ...row,
+      timing: internalQueueTiming(row, today),
+    }));
+    const matches = (row, key) =>
+      key === "waiting_on_client"
+        ? row.group === "waiting" && row.waitingOnClient
+        : row.timing === key;
+    priorities = `<nav class="internal-summary internal-doc-summary" aria-label="Work priorities">${Object.entries(
+      internalPriorities,
+    )
+      .map(([key, title]) =>
+        summaryLink(
+          title,
+          rows.filter((row) => matches(row, key)).length,
+          r,
+          { priority: r.priority === key ? undefined : key },
+          `internal-summary-link ${r.priority === key ? "selected" : ""}`,
+        ),
+      )
+      .join("")}</nav>`;
+    if (r.priority) rows = rows.filter((row) => matches(row, r.priority));
   }
 
   // Keep the selected page inside the filtered result range.
@@ -215,7 +246,7 @@ function queue(m, r, pending, list = {}) {
       <nav aria-label="Action Tracker segments">${segmentLinks}</nav>
       ${isDocumentsPage ? "" : `<nav aria-label="Work status">${statusLinks}</nav>`}
     </div>
-    ${isDocumentsPage ? summaries : ""}
+    ${isDocumentsPage ? summaries : priorities}
     ${reviewTools(r, list, selectedStatus)}
     ${r.requirementId ? `<p>Showing one exact document context. ${link("Clear document filter", r, { requirementId: undefined })}</p>` : ""}
     ${table(m, visibleRows, pending)}
@@ -333,8 +364,7 @@ function directoryPage(m, r, list = {}, practiceDetails = null) {
   const pageSize = list.directoryPageSize === 10 ? 10 : 5;
 
   if (isProviderView) {
-    // This list contains providers returned for the selected authorized practice.
-    let providers = m.providers.filter((provider) =>
+    const providers = m.providers.filter((provider) =>
       [provider.full_name, provider.specialty, provider.email, provider.phone]
         .join(" ")
         .toLowerCase()
@@ -348,10 +378,14 @@ function directoryPage(m, r, list = {}, practiceDetails = null) {
     );
     return `${link("← All practices", r, { view: undefined })}
       <h1>Providers · ${esc(m.practice.name)}</h1>
-      <p class="internal-intro">Providers linked to this practice.</p>
+      ${
+        m.providerDirectoryPartial
+          ? '<p class="internal-intro">The full directory is unavailable. Showing providers from the enrollments you can access for this practice.</p><button type="button" class="internal-link" data-action="reload">Retry directory</button>'
+          : '<p class="internal-intro">Providers linked to this practice.</p>'
+      }
       <div class="internal-list-tools">
         <label>Search providers<input type="search" data-provider-search
-          placeholder="Name, specialty, or email" value="${esc(list.providerSearch ?? "")}"></label>
+          placeholder="${m.providerDirectoryPartial ? "Search by name" : "Name, specialty, or email"}" value="${esc(list.providerSearch ?? "")}"></label>
         <label>Per page<select data-directory-page-size>
           <option value="5" ${pageSize === 5 ? "selected" : ""}>5 records</option>
           <option value="10" ${pageSize === 10 ? "selected" : ""}>10 records</option>
@@ -368,7 +402,7 @@ function directoryPage(m, r, list = {}, practiceDetails = null) {
           <td data-label="Email">${esc(provider.email || "Not listed")}</td><td data-label="Phone">${esc(provider.phone || "Not listed")}</td></tr>`,
             )
             .join("") ||
-          '<tr><td colspan="4" class="internal-empty">No providers match your search.</td></tr>'
+          `<tr><td colspan="4" class="internal-empty">${searchText ? "No providers match your search." : m.providerDirectoryPartial ? "No providers found in the available enrollments." : "No providers recorded for this practice."}</td></tr>`
         }</tbody>
       </table></div>${directoryPagination("internal-provider-page", currentPage, pageSize, providers.length)}`;
   }
@@ -672,21 +706,67 @@ function reporting(m, list = {}) {
       </nav>
     </section>`;
 }
-function support(m, pending) {
-  return `<h1>Support</h1><p class="internal-intro">Practice conversations with clear message authors, dates, and replies.</p>${m.actions
-    .filter((a) => a.kind === "support.open")
-    .map((a) => act(a, !!pending))
-    .join("")}<div class="internal-thread-list">${
-    m.threads
-      .map(
-        (t) =>
-          `<article class="internal-thread"><header class="internal-chat-heading"><div><h2>${esc(t.subject)}</h2><p>${esc(t.status)}</p></div><span>${t.messages.length} ${t.messages.length === 1 ? "message" : "messages"}</span></header><div class="internal-chat-messages">${t.messages.map((v) => `<div class="internal-chat-message ${v.actorName === m.actor.name ? "from-staff" : "from-clinic"}"><div class="internal-chat-meta"><strong>${esc(v.actorName)}</strong><time>${esc(date(v.at))}</time></div><p>${esc(v.text)}</p></div>`).join("") || '<p class="internal-muted">No messages yet.</p>'}</div>${t.canReply ? `<form class="internal-reply-form" id="staff-support-reply" data-ticket-id="${esc(t.id)}"><label for="reply-${esc(t.id)}">Reply to this conversation</label><textarea id="reply-${esc(t.id)}" name="message" maxlength="2000" rows="3" required placeholder="Write a clear reply…"></textarea><div><small class="internal-muted">Saved to this practice conversation.</small><button class="internal-primary" type="submit">Send reply</button></div><p class="internal-reply-error" role="alert"></p></form>` : '<p class="internal-thread-closed">This conversation is closed.</p>'}${m.actions
-            .filter((a) => a.threadId === t.id)
-            .map((a) => act(a, !!pending))
-            .join(" ")}</article>`,
-      )
-      .join("") || "<p>No conversations in this scope.</p>"
-  }</div>`;
+function support(m, r, pending) {
+  if (!r.id) {
+    const create = m.actions
+      .filter((action) => action.kind === "support.open")
+      .map((action) => act(action, !!pending))
+      .join("");
+    const threads = m.threads
+      .map((thread) => {
+        const latest = thread.messages.at(-1);
+        return `<li><a class="internal-support-item" href="${esc(href(r, { id: thread.id }))}">
+          <span><strong>${esc(thread.subject)}</strong>${latest?.at ? `<time datetime="${esc(latest.at)}">${esc(date(latest.at))}</time>` : ""}</span>
+          <small>${esc(thread.status)}</small>
+        </a></li>`;
+      })
+      .join("");
+    return `<h1>Support</h1><p class="internal-intro">${esc(m.practice.name)} conversations</p>${create}${
+      threads
+        ? `<ul class="internal-support-inbox">${threads}</ul>`
+        : '<p class="internal-empty">No conversations in this practice.</p>'
+    }`;
+  }
+
+  const back = link("← All support conversations", r, { id: undefined });
+  const thread = m.threads.find((item) => item.id === r.id);
+  if (!thread)
+    return `${back}<h1>Conversation unavailable</h1><p>This conversation is not available in the selected practice.</p>`;
+
+  const messages = thread.messages
+    .map(
+      (
+        message,
+      ) => `<li class="internal-chat-message ${message.actorName === m.actor.name ? "from-staff" : "from-clinic"}">
+        <div class="internal-chat-meta"><strong>${esc(message.actorName)}</strong><time datetime="${esc(message.at)}">${esc(date(message.at))}</time></div>
+        <p>${esc(message.text)}</p>
+      </li>`,
+    )
+    .join("");
+  const actions = m.actions
+    .filter((action) => action.threadId === thread.id)
+    .map((action) => act(action, !!pending))
+    .join(" ");
+  const replyStatus = ["closed", "resolved"].includes(
+    String(thread.status).toLowerCase(),
+  )
+    ? "This conversation is closed."
+    : "Replies are unavailable for your account in this conversation.";
+  return `${back}<h1>${esc(thread.subject)}</h1><p class="internal-intro">${esc(m.practice.name)} · ${esc(thread.status)}</p>
+    <article class="internal-thread-list internal-thread">
+      ${messages ? `<ol class="internal-chat-messages internal-support-messages" aria-label="Messages">${messages}</ol>` : '<p class="internal-muted">No messages yet.</p>'}
+      ${
+        thread.canReply
+          ? `<form class="internal-reply-form" id="staff-support-reply" data-ticket-id="${esc(thread.id)}">
+        <label for="staff-support-message">Reply to this conversation</label>
+        <textarea id="staff-support-message" name="message" maxlength="2000" rows="3" required placeholder="Write a reply…"></textarea>
+        <div><button class="internal-primary" type="submit">Send reply</button></div>
+        <p class="internal-reply-error" role="alert"></p>
+      </form>`
+          : `<p class="internal-thread-closed">${esc(replyStatus)}</p>`
+      }
+      ${actions}
+    </article>`;
 }
 function application(m, r, pending) {
   const a = m.applications.find((a) => a.id === r.id);
@@ -732,6 +812,7 @@ function internalNavigation(m, r) {
           id: undefined,
           segment: undefined,
           status: undefined,
+          priority: undefined,
           requirementId: undefined,
           view: undefined,
         },
@@ -830,7 +911,7 @@ export function renderInternalWorkspace({
   else if (r.page === "practices")
     content = directoryPage(m, r, list, practiceDetails);
   else if (r.page === "reporting") content = reporting(m, list);
-  else if (r.page === "support") content = support(m, pending);
+  else if (r.page === "support") content = support(m, r, pending);
   else if (
     r.page === "configuration" &&
     ["admin", "supervisor"].includes(m.actor.role)
@@ -884,6 +965,19 @@ export function renderInternalWorkspace({
       </div>
     </div>`;
 }
+export function staffDocumentReviewContext(row, reviewId) {
+  return `<section class="internal-review-context" data-work-id="${esc(row.id)}" data-review-id="${esc(reviewId)}">
+    <h3>${esc(row.title)}</h3>
+    <div class="internal-context">${context(row)}</div>
+    <p><span class="internal-state" data-state="${esc(row.group)}">${esc(row.status)}</span></p>
+    <button type="button" class="internal-link" data-action="staff-document-preview" data-id="${esc(row.documentId)}">View uploaded file</button>
+    <pre class="internal-file-preview" data-staff-document-preview hidden></pre>
+    <p class="internal-consequence">Approval records the document review.</p>
+    <p class="integration-error" data-staff-review-error role="alert" hidden></p>
+    <button type="button" class="internal-primary" data-action="confirm-document-approval" data-id="${esc(row.documentId)}">Approve document</button>
+  </section>`;
+}
+
 export function internalReviewContext(action, w) {
   if (
     !["document.approve", "document.return"].includes(action?.kind) ||

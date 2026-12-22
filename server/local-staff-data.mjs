@@ -1053,7 +1053,7 @@ export function createLocalStaffData({ database, uploadStore }) {
             : Promise.resolve({ rows: [] }),
           needWork
             ? database.query(
-                `SELECT w.id,w.task_type,w.source_type,w.source_id,w.client_insurance_id,w.provider_id,w.status,w.priority,w.generated_reason,w.completed_at,w.updated_at,
+                `SELECT w.id,w.task_type,w.source_type,w.source_id,w.client_insurance_id,w.provider_id,w.status,w.priority,w.generated_reason,w.completed_at,w.updated_at,w.hard_due_date::text AS hard_due_date,
               p.full_name AS provider_name,pay.official_name AS payer_name,s.name AS state_name,ci.status AS enrollment_status,
               d.id AS document_id,d.document_name,d.status::text AS document_status,(d.file_path IS NOT NULL) AS document_has_file
             FROM public.work_items w
@@ -1108,6 +1108,7 @@ export function createLocalStaffData({ database, uploadStore }) {
           status: row.status,
           statusLabel: row.status,
           generatedReason: row.generated_reason,
+          hardDueDate: row.hard_due_date,
           completedAt: row.completed_at,
           updatedAt: row.updated_at,
           documentId: row.document_id,

@@ -419,6 +419,45 @@ body[data-interface="internal"] #app {
   margin: 0;
   max-width: 800px;
 }
+.internal-support-inbox {
+  display: grid;
+  gap: 8px;
+  list-style: none;
+  padding: 0;
+  margin: 20px 0;
+}
+.internal-support-item {
+  display: flex;
+  flex-wrap: wrap;
+  justify-content: space-between;
+  align-items: center;
+  gap: 6px 16px;
+  padding: 14px 16px;
+  border: 1px solid var(--internal-line);
+  border-radius: 10px;
+  background: var(--internal-surface);
+  color: var(--internal-ink);
+  text-decoration: none;
+  overflow-wrap: anywhere;
+}
+.internal-support-item:hover,
+.internal-support-item:focus-visible {
+  background: #f5f8fc;
+  text-decoration: underline;
+}
+.internal-support-item span {
+  display: grid;
+  gap: 4px;
+}
+.internal-support-item time,
+.internal-support-item small {
+  color: var(--internal-muted);
+  font-size: 0.875rem;
+}
+.internal-support-messages {
+  list-style: none;
+  padding: 0;
+}
 .internal-thread-list {
   display: grid;
   gap: 16px;
@@ -3141,5 +3180,31 @@ body[data-interface="internal"] .internal-provider-detail-links button {
   body[data-interface="internal"] .internal-intake-picker > h2 {
     padding-right: 38px;
     font-size: 23px;
+  }
+}
+
+@media (max-width: 640px) {
+  body[data-interface="internal"][data-role="staff"]
+    :is(
+      .internal-work-table .internal-action,
+      .internal-review-context button,
+      .internal-reply-form .internal-primary,
+      .internal-list-tools input,
+      .internal-list-tools select
+    ) {
+    min-height: 44px;
+  }
+
+  body[data-interface="internal"][data-role="staff"]
+    :is(
+      .internal-list-tools input,
+      .internal-list-tools select,
+      .internal-reply-form textarea
+    ) {
+    font-size: 16px;
+  }
+
+  body[data-interface="internal"][data-role="staff"] .internal-file-preview {
+    font-size: 13px;
   }
 }

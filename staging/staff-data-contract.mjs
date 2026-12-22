@@ -30,14 +30,24 @@ export function buildStaffWorkspace({
   management = null,
   local,
 }) {
+  const providerNames = new Map(
+    (providers ?? []).map((provider) => [provider.id, provider.full_name]),
+  );
   const rows = workItems.map((item) => {
     const documentStatus = String(item.documentStatus || "").toLowerCase();
+    const waitingOnClient =
+      documentStatus === "action required" ||
+      ["waiting on client", "waiting for client"].includes(
+        String(item.status ?? "")
+          .toLowerCase()
+          .replaceAll("_", " "),
+      );
     const group =
       documentStatus === "approved"
         ? "completed"
         : documentStatus === "verification pending"
           ? "needs_action"
-          : documentStatus === "action required"
+          : waitingOnClient
             ? "waiting"
             : groupFor(item.status);
     const segment = segmentFor(item);
@@ -60,6 +70,8 @@ export function buildStaffWorkspace({
             ? "Waiting"
             : "Completed"),
       taskId: item.id,
+      hardDueDate: item.hardDueDate,
+      waitingOnClient,
       applicationId: item.clientInsuranceId || undefined,
       scope:
         item.providerName || item.payerName
@@ -121,8 +133,19 @@ export function buildStaffWorkspace({
       title: document.document_name,
       status,
       documentId: document.id,
+      waitingOnClient: normalized === "action required",
       hasFile: document.hasFile === true,
-      scope: [],
+      scope: document.provider_id
+        ? [
+            {
+              id: document.id,
+              provider:
+                providerNames.get(document.provider_id) || "Linked provider",
+              payer: "No payer linked",
+              state: "State not recorded",
+            },
+          ]
+        : [],
       actions:
         document.hasFile === true && status === "Verification Pending"
           ? [
