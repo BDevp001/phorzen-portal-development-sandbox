@@ -45,14 +45,14 @@ const supervisorPages = new Set([
   "task-controls",
   "reminders-audit",
 ]);
-const adminPages = new Set([...supervisorPages, "two-factor", "settings"]);
+const adminPages = new Set(["two-factor", "settings"]);
 const allowedPage = (role, page) =>
   adminPages.has(page)
     ? role === "admin"
     : supervisorPages.has(page)
       ? managementRoles.has(role)
       : true;
-const navigationFor = (role) =>
+const navigationFor = (role, canReassignLocally = false) =>
   role === "staff"
     ? [
         { page: "dashboard", label: "Dashboard" },
@@ -82,7 +82,9 @@ const navigationFor = (role) =>
               { page: "configuration", label: "Staff & practice allocation" },
               { page: "settings", label: "Settings" },
             ]
-          : [{ page: "configuration", label: "Practice responsibility" }]),
+          : canReassignLocally
+            ? [{ page: "configuration", label: "Practice responsibility" }]
+            : []),
       ];
 const idPattern = /^[A-Za-z0-9_.:-]{1,150}$/;
 export function internalRoute(hash, role) {
@@ -272,7 +274,7 @@ export function internalModel(w) {
       operations: {},
       counts: s.counts,
       credits: { review: 0, followup: 0, submission: 0 },
-      navigation: navigationFor(d.actor.role),
+      navigation: navigationFor(d.actor.role, w.environment?.local === true),
       databaseRecords: true,
       providers: hasProviderDirectory
         ? s.providers

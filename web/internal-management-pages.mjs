@@ -30,13 +30,14 @@ const value = (row, key) => {
     ? "Not recorded"
     : String(item);
 };
-function table(
+function managementTable(
+  compact,
   title,
   rows,
   columns,
   empty = "No records are available for this section yet.",
 ) {
-  return `<section class="internal-management-panel"><h2>${esc(title)}</h2><div class="internal-table-scroll"><table class="internal-table"><caption class="sr-only">${esc(title)}</caption><thead><tr>${columns.map(([, label]) => `<th scope="col">${esc(label)}</th>`).join("")}</tr></thead><tbody>${rows.length ? rows.map((row) => `<tr>${columns.map(([key, label], index) => `<${index === 0 ? 'th scope="row"' : "td"} data-label="${esc(label)}">${esc(value(row, key))}</${index === 0 ? "th" : "td"}>`).join("")}</tr>`).join("") : `<tr><td class="internal-empty" colspan="${columns.length}">${esc(empty)}</td></tr>`}</tbody></table></div></section>`;
+  return `<section class="internal-management-panel"><h2>${esc(title)}</h2><div class="internal-table-scroll"><table class="internal-table${compact ? " internal-directory-table" : ""}"><caption class="sr-only">${esc(title)}</caption><thead><tr>${columns.map(([, label]) => `<th scope="col">${esc(label)}</th>`).join("")}</tr></thead><tbody>${rows.length ? rows.map((row) => `<tr>${columns.map(([key, label], index) => `<${index === 0 ? 'th scope="row"' : "td"} data-label="${esc(label)}">${esc(value(row, key))}</${index === 0 ? "th" : "td"}>`).join("")}</tr>`).join("") : `<tr><td class="internal-empty" colspan="${columns.length}">${esc(empty)}</td></tr>`}</tbody></table></div></section>`;
 }
 function cards(items) {
   return `<section class="internal-management-metrics" aria-label="Database summary">${items.map(([title, count, help]) => `<article class="internal-management-card"><h2>${esc(title)}</h2><strong>${esc(String(count))}</strong><p>${esc(help)}</p></article>`).join("")}</section>`;
@@ -46,6 +47,7 @@ function shell(title, description, body, note = "This section is read-only.") {
 }
 
 export function managementPage(model, route) {
+  const table = managementTable.bind(null, model.actor.role === "supervisor");
   const sections = model.management?.sections ?? {};
   switch (route.page) {
     case "performance": {

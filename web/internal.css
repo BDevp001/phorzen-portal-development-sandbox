@@ -1688,6 +1688,16 @@ body[data-interface="internal"] .internal-topbar {
     background: #fff;
     padding: 8px 12px;
   }
+  .internal-supervisor-workload table.internal-directory-table {
+    min-width: 0;
+  }
+  .internal-supervisor-workload .internal-directory-table tbody tr {
+    grid-template-columns: repeat(2, minmax(0, 1fr));
+  }
+  .internal-supervisor-workload .internal-directory-table tbody
+    :is(th, td[data-label="Flags"], td[colspan]) {
+    grid-column: 1 / -1;
+  }
   .internal-directory-table th,
   .internal-directory-table td {
     display: block;
@@ -3183,7 +3193,20 @@ body[data-interface="internal"] .internal-provider-detail-links button {
   }
 }
 
+body[data-interface="internal"][data-role="supervisor"] .internal-eyebrow {
+  color: #146b78;
+}
+
+body[data-interface="internal"][data-role="supervisor"] .internal-footer {
+  color: #50657e;
+}
+
 @media (max-width: 640px) {
+  body[data-interface="internal"][data-role="supervisor"]
+    button[data-action="staff-document-preview"] {
+    min-height: 44px;
+  }
+
   body[data-interface="internal"][data-role="staff"]
     :is(
       .internal-work-table .internal-action,

@@ -502,13 +502,13 @@ function managementDashboard(m, r) {
         (staff) => `
           <tr>
             <th scope="row">${esc(staff.name)}</th>
-            <td>${Number(staff.clients) || 0}</td>
-            <td>${Number(staff.due_today) || 0}</td>
-            <td>${Number(staff.done) || 0}</td>
-            <td>${Number(staff.remaining) || 0}</td>
-            <td>${Number(staff.overdue) || 0}</td>
-            <td>Not inferred</td>
-            <td>${Number(staff.overdue) > 0 ? '<span class="internal-management-flag">Overdue work</span>' : "No overdue work"}</td>
+            <td data-label="Clients">${Number(staff.clients) || 0}</td>
+            <td data-label="Due today">${Number(staff.due_today) || 0}</td>
+            <td data-label="Done">${Number(staff.done) || 0}</td>
+            <td data-label="Remaining">${Number(staff.remaining) || 0}</td>
+            <td data-label="Overdue">${Number(staff.overdue) || 0}</td>
+            <td data-label="Capacity">Not inferred</td>
+            <td data-label="Flags">${Number(staff.overdue) > 0 ? '<span class="internal-management-flag">Overdue work</span>' : "No overdue work"}</td>
           </tr>`,
       )
       .join("") ||
@@ -549,7 +549,7 @@ function managementDashboard(m, r) {
       <h2>Supervisor workload</h2>
       <p>Current ownership determines access; recorded work retains the actual actor.</p>
       <div class="internal-table-scroll">
-        <table class="internal-table">
+        <table class="internal-table${m.actor.role === "supervisor" ? " internal-directory-table" : ""}">
           <caption class="sr-only">Staff workload across managed practices</caption>
           <thead>
             <tr>
@@ -914,7 +914,7 @@ export function renderInternalWorkspace({
   else if (r.page === "support") content = support(m, r, pending);
   else if (
     r.page === "configuration" &&
-    ["admin", "supervisor"].includes(m.actor.role)
+    m.navigation.some((item) => item.page === "configuration")
   ) {
     const owner =
       m.choices.find((p) => p.id === m.practice.id)?.ownerName || "Unassigned";
