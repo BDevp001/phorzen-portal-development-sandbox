@@ -164,9 +164,26 @@ export function historyPage(m, ui, options = {}) {
     emptyDescription = query
       ? "Try another search, or choose a different category above."
       : filter === "all"
-        ? "Recorded database updates will appear here."
+        ? "Your updates will appear here."
         : "Choose another filter to see other recent updates.";
-  return `<div class="c6-page-title"><p class="c6-overline">Your journey</p><h1>Your timeline</h1><p>${database ? "Recent updates from your database, newest first. Each update is tied to its related provider or enrollment." : "Saved changes and completed steps. Each enrollment keeps its own outcome."}</p></div>${filtersHtml}<div class="activity-results-tools">${searchHtml}<p class="activity-count" role="status">${matchCount}</p></div><section id="client-activity-results" class="c6-history c6-activity">${visible.map((e) => `<article><time>${esc(ui.date(e.at))}${e.displayContext?.actorName ? " · " + esc(e.displayContext.actorName) : ""}</time><h3>${esc(e.summary)}</h3><p>${esc(updateContext(e, m))}</p>${e.clientDetails ? `<p>${esc(e.clientDetails)}</p>` : ""}${e.reference ? `<div class="c6-reference"><span>Recorded reference <strong>${esc(e.reference)}</strong></span></div>` : ""}</article>`).join("") || `<div class="c6-empty"><h2>${emptyTitle}</h2><p>${emptyDescription}</p></div>`}</section>${database ? `${pagination}` : `<section class="c6-history-links"><h2>Payer follow-up histories</h2>${m.applications.map((a) => ui.link(`${esc(a.payer)} · ${esc(a.provider)} →`, "application", a.id, "c6-history-link")).join("")}</section>`}`;
+  const events = visible.map((event) => {
+    const context = event.displayContext;
+    const category = filters.find(([id]) => id === context?.category)?.[1];
+    const unread = context?.category === "notification" && context.read !== true;
+    return `<article>
+      <div class="activity-meta">
+        ${category ? `<span>${esc(category)}</span>` : ""}
+        ${unread ? '<strong>Unread</strong>' : ""}
+        <time>${esc(ui.date(event.at))}</time>
+      </div>
+      ${context?.actorName ? `<div class="activity-actor">${esc(context.actorName)}</div>` : ""}
+      <h3>${esc(event.summary)}</h3>
+      <p>${esc(updateContext(event, m))}</p>
+      ${event.clientDetails ? `<p>${esc(event.clientDetails)}</p>` : ""}
+      ${event.reference ? `<div class="c6-reference"><span>Recorded reference <strong>${esc(event.reference)}</strong></span></div>` : ""}
+    </article>`;
+  }).join("");
+  return `<div class="c6-page-title"><p class="c6-overline">Your journey</p><h1>Your timeline</h1><p>${database ? "Your latest updates appear first." : "Saved changes and completed steps. Each enrollment keeps its own outcome."}</p></div>${filtersHtml}<div class="activity-results-tools">${searchHtml}<p class="activity-count" role="status">${matchCount}</p></div><section id="client-activity-results" class="c6-history c6-activity">${events || `<div class="c6-empty"><h2>${emptyTitle}</h2><p>${emptyDescription}</p></div>`}</section>${database ? `${pagination}` : `<section class="c6-history-links"><h2>Payer follow-up histories</h2>${m.applications.map((a) => ui.link(`${esc(a.payer)} · ${esc(a.provider)} →`, "application", a.id, "c6-history-link")).join("")}</section>`}`;
 }
 export function updatesSheet(m, ui) {
   const needs = m.requirements.filter(
@@ -201,7 +218,7 @@ export function notificationsPopover(m, ui) {
         ? `<div class="c6-notification-list">${notices
             .map(
               (event) =>
-                `<article class="c6-notification-item ${event.displayContext?.read === true ? "is-read" : "is-unread"}"><span class="c6-notification-item-icon">${event.displayContext?.read === true ? ui.icon("check") : '<span class="c6-notification-unread-dot" aria-hidden="true"></span>'}</span><div><div class="c6-notification-item-heading"><strong>${esc(event.summary)}</strong><time>${esc(ui.date(event.at))}</time></div>${event.clientDetails ? `<p>${esc(event.clientDetails)}</p>` : ""}<button type="button" class="c6-text-link c6-notification-details" data-action="view-notification" data-id="${esc(event.displayContext?.notificationId)}">View details</button>${event.displayContext?.read !== true ? `<button type="button" class="c6-text-link" data-action="mark-notification-read" data-id="${esc(event.displayContext?.notificationId)}">Mark as read</button>` : ""}</div></article>`,
+                `<article class="c6-notification-item ${event.displayContext?.read === true ? "is-read" : "is-unread"}"><span class="c6-notification-item-icon">${event.displayContext?.read === true ? ui.icon("check") : '<span class="c6-notification-unread-dot" aria-hidden="true"></span>'}</span><div><div class="c6-notification-item-heading"><strong>${esc(event.summary)}</strong>${event.displayContext?.read !== true ? "<span>Unread</span>" : ""}<time>${esc(ui.date(event.at))}</time></div>${event.clientDetails ? `<p>${esc(event.clientDetails)}</p>` : ""}<button type="button" class="c6-text-link c6-notification-details" data-action="view-notification" data-id="${esc(event.displayContext?.notificationId)}">View details</button>${event.displayContext?.read !== true ? `<button type="button" class="c6-text-link" data-action="mark-notification-read" data-id="${esc(event.displayContext?.notificationId)}">Mark as read</button>` : ""}</div></article>`,
             )
             .join("")}</div>`
         : '<div class="c6-notification-empty"><strong>You’re all caught up.</strong><p>New in-app notifications will appear here.</p></div>'
@@ -222,11 +239,20 @@ const supportCategories = {
   practice: "Practice details",
 };
 
+function supportBadge(status) {
+  return `<small data-support-status="${esc(status)}">${esc(supportStatuses[status] ?? status)}</small>`;
+}
+
 function supportConversation(thread, m, ui, draft) {
-  const status = supportStatuses[thread.status] ?? thread.status;
   const messages = thread.messages
     .map(
-      (message) => `<li><div class="portal-support-message-header"><strong>${esc(message.actorName)}</strong><time>${esc(ui.date(message.at))}</time></div><p>${esc(message.text)}</p></li>`,
+      (message) => `<li${m.databaseRecords && message.actorName === "You" ? ' class="is-own-message"' : ""}>
+        <div class="portal-support-message-header">
+          <strong>${esc(message.actorName)}</strong>
+          <time>${esc(ui.date(message.at))}</time>
+        </div>
+        <p>${esc(message.text)}</p>
+      </li>`,
     )
     .join("");
   const reply = m.databaseRecords && thread.status !== "resolved"
@@ -242,7 +268,7 @@ function supportConversation(thread, m, ui, draft) {
     .map((action) => ui.button(esc(action.label), "action", action.id, "c6-text-link"))
     .join("");
   return `<section class="c6-messages recent-messages"><article class="portal-support-conversation">
-    <div class="portal-support-conversation-header"><span>${esc(supportCategories[thread.category] ?? thread.category ?? "General question")}</span><small>${esc(status)}</small></div>
+    <div class="portal-support-conversation-header"><span>${esc(supportCategories[thread.category] ?? thread.category ?? "General question")}</span>${supportBadge(thread.status)}</div>
     ${messages ? `<ol class="portal-support-thread" aria-label="Messages">${messages}</ol>` : "<p>No messages yet.</p>"}
     ${reply}${actions}
   </article></section>`;
@@ -269,8 +295,11 @@ export function supportPage(m, ui, draft = {}, requestDraft = {}, threadId) {
   const threadList = m.threads
     .map((thread) => {
       const latest = thread.messages.at(-1);
-      const status = supportStatuses[thread.status] ?? thread.status;
-      const summary = `<span class="portal-support-list-text"><strong>${esc(thread.subject)}</strong><span>${esc(supportCategories[thread.category] ?? thread.category ?? "General question")}${latest?.at ? ` · ${esc(ui.date(latest.at))}` : ""}</span></span><small>${esc(status)}</small>`;
+      const summary = `<span class="portal-support-list-text">
+        <strong>${esc(thread.subject)}</strong>
+        <span>${esc(supportCategories[thread.category] ?? thread.category ?? "General question")}</span>
+        ${latest?.at ? `<time>${esc(ui.date(latest.at))}</time>` : ""}
+      </span>${supportBadge(thread.status)}`;
       return `<li>${ui.link(summary, "support", thread.id, "portal-support-list-link")}</li>`;
     })
     .join("");

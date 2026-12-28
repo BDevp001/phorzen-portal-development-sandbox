@@ -180,7 +180,7 @@ body[data-role="client"] {
   display: flex;
   flex-direction: column;
   width: min(460px, calc(100vw - 32px));
-  max-height: min(560px, calc(100dvh - 100px));
+  max-height: min(560px, calc(100dvh - 190px - env(safe-area-inset-bottom)));
   overflow: hidden;
   border: 1px solid #dce5f0;
   border-radius: 16px;
@@ -192,6 +192,8 @@ body[data-role="client"] {
   display: none;
 }
 .c6-notification-popover-header {
+  flex-wrap: wrap;
+  flex-shrink: 0;
   position: relative;
   z-index: 1;
   display: flex;
@@ -203,7 +205,7 @@ body[data-role="client"] {
   border-bottom: 1px solid #edf1f6;
   background: #fff;
 }
-.c6-notification-popover-header h2 {
+body[data-interface="client"] .c6-notification-popover-header h2 {
   display: flex;
   align-items: center;
   gap: 8px;
@@ -242,7 +244,8 @@ body[data-interface="client"] .c6-notification-popover .c6-notification-item {
   background: #fff;
 }
 body[data-interface="client"] .c6-notification-popover .c6-notification-item.is-unread {
-  background: #f8fbff;
+  background: #edf4ff;
+  box-shadow: inset 3px 0 #315eda;
 }
 body[data-interface="client"] .c6-notification-popover .c6-notification-item-icon {
   display: flex;
@@ -268,18 +271,21 @@ body[data-interface="client"] .c6-notification-popover .c6-notification-item-ico
   border-radius: 50%;
   background: #2e68d8;
 }
-.c6-notification-popover .c6-notification-item-heading {
+body[data-interface="client"] .c6-notification-popover .c6-notification-item-heading {
   align-items: baseline;
+  flex-wrap: wrap;
+  justify-content: start;
+  gap: 3px 10px;
 }
 .c6-notification-popover .c6-notification-item-heading > strong {
   min-width: 0;
-  font-size: 13px;
+  width: 100%;
+  font-size: 15px;
   overflow-wrap: anywhere;
 }
-.c6-notification-popover .c6-notification-item-heading > time {
-  flex: 0 0 auto;
-  color: #8492a7;
-  font-size: 10px;
+body[data-interface="client"] .c6-notification-popover .c6-notification-item-heading > time {
+  color: #526783;
+  font-size: 12px;
 }
 .c6-notification-popover .c6-notification-item p {
   margin: 5px 0 7px;
@@ -315,7 +321,7 @@ body[data-interface="client"] .c6-notification-popover .c6-notification-item-ico
   align-items: center;
   justify-content: space-between;
   gap: 12px;
-  padding: 10px 14px;
+  padding: 0 14px;
   border-top: 1px solid #edf1f6;
   background: #fff;
   color: #8492a7;
@@ -328,6 +334,10 @@ body[data-interface="client"] .c6-notification-popover .c6-notification-item-ico
   white-space: nowrap;
 }
 .c6-notification-popover-footer a {
+  display: inline-flex;
+  align-items: center;
+  min-height: 44px;
+  font-size: 13px;
   flex: 0 0 auto;
   color: #2863d8;
   font-weight: 650;
@@ -410,14 +420,24 @@ body[data-interface="client"] .c6-notification-popover .c6-notification-item-ico
 }
 .notification-pref-row > span {
   display: grid;
+  min-width: 0;
+  overflow-wrap: anywhere;
   gap: 4px;
+}
+.notification-pref-row:has(.notification-pref-switch:checked) {
+  background: #f4f8ff;
+  border-color: #b3c7e5;
+}
+.notification-pref-row:focus-within {
+  outline: 2px solid #355ed3;
+  outline-offset: 2px;
 }
 .notification-pref-row strong {
   color: #1b2b45;
   font-size: 15px;
 }
 .notification-pref-row small {
-  color: #71819a;
+  color: #526783;
   font-size: 13px;
   font-weight: 400;
 }
@@ -462,13 +482,14 @@ body[data-interface="client"] .c6-notification-popover .c6-notification-item-ico
 .notification-pref-push {
   cursor: default;
 }
-.notification-pref-push button {
+body[data-interface="client"] .notification-pref-push button:disabled {
   flex: 0 0 auto;
+  opacity: 1;
   padding: 9px 13px;
   border: 1px solid #dce5f0;
   border-radius: 9px;
   background: #f4f6f9;
-  color: #7e8ba0;
+  color: #526783;
   font: inherit;
   font-size: 13px;
 }
@@ -480,10 +501,29 @@ body[data-interface="client"] .c6-notification-popover .c6-notification-item-ico
 .notification-preferences-card .profile-settings-feedback:not(:empty) {
   margin: 0;
 }
-.c6-profile-settings-card .portal-form > small {
+body[data-interface="client"] .notification-preferences-card > .notification-pref-note {
+  margin-bottom: 14px;
+  font-size: 14px;
+  color: #254c86;
+}
+#profile-settings-form label > span {
+  display: inline-block;
+  margin-inline-start: 4px;
+  color: #315eab;
+  font-size: 12px;
+  font-weight: 500;
+}
+#profile-settings-form > label:first-child {
+  margin-top: 0;
+}
+#profile-settings-form input {
+  font-size: 16px;
+  scroll-margin-block: 84px 16px;
+}
+#profile-settings-form small {
   display: block;
-  margin-top: -2px;
-  color: #71819a;
+  margin-top: 6px;
+  color: #526783;
   font-size: 12px;
 }
 .c6-profile-settings-card input[readonly] {
@@ -521,7 +561,25 @@ body[data-interface="client"] .c6-notification-popover .c6-notification-item-ico
   display: none;
 }
 .profile-settings-feedback:not(:empty) {
+  padding: 12px 14px;
+  border-radius: 12px;
+  background: #eaf6ef;
   color: #24765b;
+  overflow-wrap: anywhere;
+}
+.profile-settings-feedback.is-error:not(:empty) {
+  background: #fff2eb;
+  color: #913819;
+}
+@media (max-width: 420px) {
+  .notification-pref-push {
+    flex-direction: column;
+    align-items: flex-start;
+  }
+}
+body[data-interface="client"] main :is(a, button):focus-visible {
+  outline: 3px solid #315eab;
+  outline-offset: 2px;
 }
 @keyframes portal-spin {
   to {
@@ -553,7 +611,7 @@ body[data-interface="client"] .c6-notification-popover .c6-notification-item-ico
     top: calc(100% + 8px);
     left: -2px;
     width: min(430px, calc(100vw - 24px));
-    max-height: calc(100dvh - 90px);
+    max-height: calc(100dvh - 170px - env(safe-area-inset-bottom));
   }
   .c6-notification-popover-header {
     gap: 8px;
@@ -1001,6 +1059,18 @@ body[data-interface="client"] .portal-hero .r13-progress-tools {
   gap: 18px;
   margin: 0 0 10px;
   flex-wrap: wrap;
+}
+@media (max-height: 480px) {
+  body[data-interface="client"]:has(.c6-notification-popover:not([hidden])) > .mobile-nav {
+    visibility: hidden;
+  }
+  .c6-notification-popover {
+    max-height: calc(100dvh - 90px);
+    overflow-y: auto;
+  }
+  body[data-interface="client"] .c6-notification-popover .c6-notification-list {
+    flex-shrink: 0;
+  }
 }
 body[data-interface="client"] .c6-notification-list {
   display: grid;
@@ -3064,7 +3134,7 @@ body[data-interface="client"] #provider-list,
 body[data-interface="client"] #payer-list,
 body[data-interface="client"] #local-doc-required,
 body[data-interface="client"] #local-doc-history {
-  scroll-margin-top: 28px;
+  scroll-margin-top: 84px;
 }
 body[data-interface="client"] .activity-filters {
   display: flex;
@@ -3488,6 +3558,35 @@ body[data-interface="client"] .c6-activity > article::before {
 body[data-interface="client"] .c6-activity > article h3 {
   margin-block: 4px;
   color: var(--client-ink);
+  font-size: 16px;
+  line-height: 1.45;
+}
+body[data-interface="client"] .activity-meta {
+  display: flex;
+  flex-wrap: wrap;
+  gap: 4px 8px;
+  align-items: center;
+  margin-bottom: 6px;
+}
+body[data-interface="client"] .activity-meta > span {
+  background: #edf3ff;
+  color: #254c86;
+  border-radius: 8px;
+  padding: 3px 8px;
+  font-size: 12px;
+  font-weight: 600;
+}
+body[data-interface="client"] .c6-activity .activity-meta time,
+body[data-interface="client"] .activity-actor {
+  font-size: 12px;
+  color: #526783;
+  margin: 0;
+}
+body[data-interface="client"] .activity-meta strong,
+body[data-interface="client"] .c6-notification-item-heading > span {
+  color: #254c86;
+  font-size: 12px;
+  font-weight: 700;
 }
 body[data-interface="client"] .portal-support-list {
   display: grid;
@@ -3516,6 +3615,7 @@ body[data-interface="client"] .portal-support-list-link:focus-visible {
 }
 body[data-interface="client"] .portal-support-list-text {
   display: grid;
+  min-width: 0;
   gap: 3px;
 }
 body[data-interface="client"] .portal-support-list-text > span {
@@ -3538,30 +3638,65 @@ body[data-interface="client"] :is(.portal-support-conversation-header, .portal-s
   background: #eaf1fb;
   color: #304e78;
 }
+body[data-interface="client"] .recent-messages [data-support-status="waiting-on-client"] {
+  background: #fff2d9;
+  color: #815015;
+}
+body[data-interface="client"] .recent-messages [data-support-status="resolved"] {
+  background: #eef2f7;
+  color: #455f80;
+}
 body[data-interface="client"] .portal-support-thread {
   display: grid;
-  gap: 8px;
+  grid-template-columns: minmax(0, 1fr);
+  gap: 12px;
   padding: 0;
   margin: 14px 0;
   list-style: none;
 }
 body[data-interface="client"] .portal-support-thread > li {
-  padding: 10px 12px;
+  justify-self: start;
+  box-sizing: border-box;
+  max-width: min(94%, 38rem);
+  padding: 12px;
   border: 1px solid var(--client-line);
-  border-radius: 11px;
+  border-radius: 14px 14px 14px 4px;
   background: #f7f9fd;
   overflow-wrap: anywhere;
+}
+body[data-interface="client"] .portal-support-thread > .is-own-message {
+  justify-self: end;
+  border-color: #ccdbee;
+  border-radius: 14px 14px 4px 14px;
+  background: #eaf1fb;
+}
+body[data-interface="client"] [data-client-support-reply] {
+  margin-top: 18px;
+  padding-top: 16px;
+  border-top: 1px solid var(--client-line);
+}
+body[data-interface="client"] [data-client-support-reply] textarea {
+  scroll-margin-block: 16px 76px;
+  resize: vertical;
+}
+@media (max-width: 760px) {
+  body[data-interface="client"]:has([data-client-support-reply] textarea:focus, #local-create-support-form :is(input, textarea):focus) > .mobile-nav {
+    visibility: hidden;
+  }
 }
 body[data-interface="client"] .portal-support-message-header {
   color: var(--client-ink);
   font-size: 0.875rem;
 }
+body[data-interface="client"] .portal-support-list-text > time,
 body[data-interface="client"] .portal-support-message-header > time {
   color: var(--client-muted);
   font-size: 0.8rem;
 }
 body[data-interface="client"] .portal-support-thread p {
-  margin: 4px 0 0;
+  margin: 8px 0 0;
+  color: #233b5f;
+  line-height: 1.55;
   white-space: pre-wrap;
 }
 body[data-interface="client"] .c6-support-new :is(input, select, textarea) {
@@ -3776,4 +3911,240 @@ body[data-interface="client"] .portal-practice-payer-row > span small {
 }
 body[data-interface="client"] a.portal-practice-payer-row:hover {
   text-decoration: underline;
+}
+
+/* Keep the home summary compact without changing provider detail gauges. */
+body[data-interface="client"] .portal-hero .r12-scope-caption {
+  font-size: 12px !important;
+}
+body[data-interface="client"] .portal-hero .r12-milestone {
+  border-radius: 12px;
+  border: 1px solid #d5e0f2;
+  background: #fff;
+  font-variant-numeric: tabular-nums;
+}
+body[data-interface="client"] .portal-hero .r12-milestone:is(:hover, :focus-visible) {
+  border-color: #90add9;
+  background: #eff4fb;
+}
+@media (max-width: 899px) {
+  body[data-interface="client"] .portal-home-actions {
+    padding: 12px;
+    margin-bottom: 8px;
+  }
+  body[data-interface="client"] .portal-home-actions h2 {
+    font-size: 18px;
+    margin-bottom: 8px;
+  }
+  body[data-interface="client"] .portal-hero .r15-latest-line > span:last-child {
+    min-width: 0;
+    overflow-wrap: anywhere;
+    text-align: start;
+  }
+  body[data-interface="client"] .portal-hero .r9-gauge.r8-gauge {
+    width: min(100%, 32svh, 280px);
+    min-width: min(100%, 230px);
+  }
+  body[data-interface="client"] .portal-hero .r9-gauge-value.r8-gauge-value > strong {
+    font-size: clamp(48px, 14vw, 60px);
+    letter-spacing: -2px;
+  }
+  body[data-interface="client"] .portal-hero .r13-progress-tools {
+    margin: 6px 0 10px;
+    gap: 12px;
+  }
+  body[data-interface="client"] .portal-hero .r12-milestone-rail {
+    gap: 6px;
+    padding-top: 0;
+  }
+  body[data-interface="client"] .portal-hero .r12-milestone {
+    grid-template-columns: minmax(0, 1fr);
+    justify-items: center;
+    padding: 10px 4px;
+    gap: 4px;
+  }
+  body[data-interface="client"] .portal-hero .r12-milestone-icon {
+    display: none;
+  }
+  body[data-interface="client"] .portal-hero .r12-milestone-label {
+    font-size: 12px;
+    font-weight: 600;
+  }
+}
+body[data-interface="client"] .portal-hero .r12-milestone-rail {
+  border-top: 0;
+}
+@media (min-width: 900px) {
+  body[data-interface="client"] .portal-hero .r9-gauge.r8-gauge {
+    width: min(100%, 340px);
+  }
+  body[data-interface="client"] .portal-hero .r9-gauge-value.r8-gauge-value > strong {
+    font-size: clamp(64px, 18cqw, 80px);
+  }
+  body[data-interface="client"] .portal-hero .r13-progress-tools {
+    margin: 12px 0 16px;
+  }
+  body[data-interface="client"] .portal-hero .r12-milestone-label {
+    font-size: 12px;
+    font-weight: 600;
+  }
+}
+
+/* Document history and the existing upload sheet. */
+body[data-interface="client"] .local-doc-history > .c6-section-heading {
+  flex-wrap: wrap;
+}
+body[data-interface="client"] .local-doc-history [data-action="local-add-document"]:not(.c6-primary),
+body[data-interface="client"] .local-doc-record .c6-text-link {
+  display: inline-flex;
+  align-items: center;
+  justify-content: center;
+  min-height: 44px;
+  max-width: 100%;
+  padding: 8px 12px;
+  border: 1px solid #ccdbee;
+  border-radius: 12px;
+  background: #f2f6fd;
+  color: #254c86;
+  font-size: 14px;
+  font-weight: 600;
+  line-height: 1.35;
+  text-decoration: none;
+  text-align: center;
+  white-space: normal;
+}
+body[data-interface="client"] .local-doc-history .c6-section-heading [data-action="local-add-document"] {
+  background: #254c86;
+  border-color: #254c86;
+  color: #fff;
+}
+body[data-interface="client"] .local-doc-record [data-action="local-replace-document"] {
+  background: #fff;
+}
+body[data-interface="client"] .local-doc-record .local-doc-status {
+  font-size: 12px;
+}
+body[data-interface="client"] .local-doc-record > small {
+  font-size: 12px;
+  color: #526783;
+}
+body[data-interface="client"] .local-doc-record .local-doc-file-actions {
+  gap: 8px;
+  margin-top: 6px;
+}
+body[data-interface="client"] #local-document-form :is(input, textarea, select) {
+  min-width: 0;
+  max-width: 100%;
+  font-size: 16px;
+}
+body[data-interface="client"] #local-doc-file::file-selector-button {
+  padding: 10px 12px;
+  border: 0;
+  border-radius: 9px;
+  background: #edf3ff;
+  color: #254c86;
+  font-weight: 600;
+  cursor: pointer;
+}
+body[data-interface="client"] #local-document-form .c6-sheet-context {
+  padding: 12px;
+  border-radius: 12px;
+  background: #f2f6fd;
+  color: #233b5f;
+  overflow-wrap: anywhere;
+}
+@media (max-width: 540px) {
+  body[data-interface="client"] .local-doc-history .c6-section-heading [data-action],
+  body[data-interface="client"] .local-doc-record .local-doc-file-actions > * {
+    width: 100%;
+  }
+  body[data-interface="client"] .local-doc-record .local-doc-row-head {
+    flex-direction: column;
+    gap: 6px;
+  }
+}
+
+/* Keep focused controls clear of the floating client navigation. */
+html:has(body[data-interface="client"] > .mobile-nav) {
+  scroll-padding-bottom: calc(104px + env(safe-area-inset-bottom));
+}
+body[data-interface="client"] > .mobile-nav .nav-link {
+  font-size: clamp(11px, 3vw, 12px);
+  padding-inline: 2px;
+  letter-spacing: 0;
+}
+body[data-interface="client"] > .mobile-nav :is(.nav-link, button[data-r11-menu-route]) {
+  touch-action: manipulation;
+}
+body[data-interface="client"] > .mobile-nav :is(.nav-link, button[data-r11-menu-route]):active {
+  background: #ffffff26;
+}
+body[data-interface="client"] > .mobile-nav :is(.nav-link, button[data-r11-menu-route]):focus-visible {
+  outline: 2px solid #fff;
+  outline-offset: -3px;
+}
+@media (max-height: 400px) {
+  body[data-interface="client"] > .mobile-nav {
+    bottom: calc(6px + env(safe-area-inset-bottom));
+  }
+}
+
+/* Client directory and enrollment cards. */
+body[data-interface="client"] :is(.portal-provider-card, .portal-enrollment-card) .r8-payer-top {
+  align-items: center;
+  gap: 10px;
+}
+body[data-interface="client"] :is(.portal-provider-card, .portal-enrollment-card) .r8-payer-top small,
+body[data-interface="client"] .portal-provider-card .portal-provider-payers {
+  font-size: 13px !important;
+  line-height: 1.55;
+  color: #455f80;
+  overflow-wrap: anywhere;
+}
+body[data-interface="client"] .portal-provider-card .portal-provider-payers {
+  margin: 12px 0 0;
+}
+body[data-interface="client"] :is(.portal-provider-report, .portal-application-report) .portal-detail-head h1 {
+  font-weight: 600;
+  overflow-wrap: anywhere;
+}
+body[data-interface="client"] .portal-practice-payer-row > span:first-child {
+  flex: 1 1 0;
+  min-width: 0;
+  overflow-wrap: anywhere;
+}
+body[data-interface="client"] .portal-enrollment-card .portal-checkpoints > span {
+  font-size: 12px;
+  font-weight: 600;
+  color: #455f80;
+}
+body[data-interface="client"] .portal-enrollment-card .portal-checkpoints .is-recorded {
+  color: #246343;
+}
+body[data-interface="client"] .portal-enrollment-card .portal-checkpoints small {
+  font-size: 12px;
+  font-weight: 400;
+  color: inherit;
+}
+@media (max-width: 540px) {
+  body[data-interface="client"] .portal-provider-grid > .portal-provider-card,
+  body[data-interface="client"] .portal-enrollment-card.integration-record {
+    padding: 16px !important;
+  }
+  body[data-interface="client"] .portal-provider-card .portal-avatar {
+    width: 36px;
+    height: 36px;
+    flex-basis: 36px;
+  }
+  body[data-interface="client"] .portal-provider-card .r12-milestone-label {
+    font-size: 11px;
+  }
+  body[data-interface="client"] .portal-enrollment-card .portal-checkpoints {
+    grid-template-columns: minmax(0, 1fr);
+    padding-top: 12px;
+  }
+  body[data-interface="client"] .portal-enrollment-card .portal-checkpoints small {
+    width: auto;
+    margin-inline-start: auto;
+  }
 }
