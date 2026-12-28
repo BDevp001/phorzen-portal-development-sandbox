@@ -258,7 +258,7 @@ const clientMenu = createClientPillMenu({
   icon,
   esc,
   isCurrent: presentationCurrent,
-  practiceName: () => state.model?.practice.name ?? "Your practice",
+  practiceName: () => state.viewModel?.practice.name ?? "Your practice",
   page: () => route(location.hash).page,
   navigate: (page) => navigateClient(routeHash({ page })),
   syncDock: syncClientDock,
@@ -1837,6 +1837,14 @@ function render() {
       },
       practiceDetails: state.practiceDetails,
     });
+    const activeTab = app.querySelector(".internal-sidebar nav a.selected");
+    const tabs = activeTab?.parentElement;
+    if (tabs && tabs.scrollWidth > tabs.clientWidth) {
+      tabs.scrollLeft =
+        activeTab.getBoundingClientRect().left -
+        tabs.getBoundingClientRect().left -
+        (tabs.clientWidth - activeTab.offsetWidth) / 2;
+    }
     return;
   }
   if (state.health?.clientData && state.clientData)

@@ -2167,6 +2167,17 @@ body[data-interface="client"] .r11-pill-panel > span {
 body[data-interface="client"] .mobile-nav[data-menu-open="true"] {
   padding-top: 184px !important;
 }
+body[data-interface="client"] .r11-pill-panel > div > button {
+  min-width: 0;
+  padding: 6px;
+  gap: 5px;
+  font-size: 14px;
+  line-height: 1.2;
+}
+body[data-interface="client"] .r11-pill-panel button:last-child {
+  grid-column: 1 / -1;
+  justify-content: center;
+}
 body[data-interface="client"] #action-dialog .r12-milestone-rail {
   display: grid;
   grid-template-columns: repeat(3, minmax(0, 1fr));
