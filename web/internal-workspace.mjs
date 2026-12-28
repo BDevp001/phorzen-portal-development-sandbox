@@ -794,12 +794,14 @@ function pendingPanel(m, r, pending, recoveryHTML) {
 }
 
 function internalNavigation(m, r) {
+  const hasDirectLink = m.navigation.some((item) => item.page === r.page);
   // Navigation comes from the role-aware model; hiding a link never grants access.
   return m.navigation
     .map((item) => {
       const selected =
         item.page === r.page ||
-        (item.page === "actions" &&
+        (!hasDirectLink &&
+          item.page === "actions" &&
           ["documents", "submissions", "followups", "application"].includes(
             r.page,
           ));

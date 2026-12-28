@@ -100,6 +100,7 @@ export function createClientPillMenu(c) {
         `<div class="r11-pill-panel" id="r11-pill-menu" aria-label="Practice menu" role="group" inert><span>${c.esc(c.practiceName())}</span><div>${items.map(([route, label, glyph]) => `<button type="button" data-r11-menu-route="${route}">${c.icon(glyph)}<span>${label}</span></button>`).join("")}</div></div>`,
       );
     }
+    nav.querySelector(".r11-pill-panel > span").textContent = c.practiceName();
     const menu = nav.querySelector("[data-action=quick-actions]");
     menu?.removeAttribute("aria-haspopup");
     menu?.setAttribute("aria-controls", "r11-pill-menu");
