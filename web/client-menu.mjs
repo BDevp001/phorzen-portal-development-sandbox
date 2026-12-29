@@ -9,7 +9,7 @@ export function createClientPillMenu(c) {
   const items = [
     ["support", "Talk to your team", "help"],
     ["activity", "Your timeline", "history"],
-    ["documents", "Document requests", "docs"],
+    ["applications", "Payer enrollments", "docs"],
   ];
   function show() {
     if (
@@ -84,7 +84,7 @@ export function createClientPillMenu(c) {
     if (!current) return;
     nav = current;
     const active =
-      c.page() === "applications"
+      ["applications", "application", "provider"].includes(c.page())
         ? "providers"
         : ["home", "providers", "documents"].includes(c.page())
           ? c.page()

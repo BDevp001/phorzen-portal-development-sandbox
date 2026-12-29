@@ -10,7 +10,6 @@ import {
   updateSheet,
   requestsPage,
   historyPage,
-  historySearchMatches,
   notificationsPopover,
   updatesSheet,
   supportPage,
@@ -90,6 +89,7 @@ const state = {
   clientSupportRequestDraft: null,
   clientProviderDraft: null,
   providerPage: 0,
+  providerListScroll: null,
   payerPage: 0,
   providerSearch: "",
   payerSearch: "",
@@ -300,6 +300,12 @@ function navigateClient(hash) {
     invalidateSharedSession();
     return;
   }
+  if (location.hash === hash) return;
+  if (
+    document.body.dataset.page === "providers" &&
+    hash.startsWith("#/client/provider/")
+  )
+    state.providerListScroll = window.scrollY;
   history.pushState({ portal: 1 }, "", hash);
   state.notificationsOpen = false;
   dialog.close();
@@ -562,6 +568,7 @@ function expireClient(message = "Please sign in again.") {
   state.generation++;
   dialog.close();
   login(message);
+  app.querySelector("#main")?.focus();
 }
 function clearClient() {
   clientMenu.dispose();
@@ -578,6 +585,7 @@ function clearClient() {
   state.clientDataRefreshTimer = null;
   state.refreshError = "";
   state.providerPage = 0;
+  state.providerListScroll = null;
   state.payerPage = 0;
   state.providerSearch = "";
   state.payerSearch = "";
@@ -626,15 +634,18 @@ function login(message = "") {
           <form id="sign-in" class="portal-form">
             <div class="portal-login-field">
               <label for="email">Email address</label>
-              <input id="email" name="email" type="email" autocomplete="username" required>
+              <input id="email" name="email" type="email" autocomplete="username" maxlength="320" aria-describedby="email-error" required>
+              <small id="email-error" class="portal-field-error"></small>
             </div>
             <div class="portal-login-field">
               <label for="password">Password</label>
-              <input id="password" name="password" type="password" autocomplete="current-password" required>
+              <input id="password" name="password" type="password" autocomplete="current-password" maxlength="512" aria-describedby="password-error" required>
+              <small id="password-error" class="portal-field-error"></small>
             </div>
             <button class="c6-primary" type="submit" ${state.health?.ready ? "" : "disabled"}>Sign in ${icon("arrow")}</button>
             <p id="sign-in-error" role="alert"></p>
           </form>
+          <p class="c6-footnote">For help with your sign-in email or password, contact your portal administrator.</p>
           <div class="integration-health" role="status">${loginHealth()}</div>
         </div>
       </section>
@@ -642,7 +653,7 @@ function login(message = "") {
 }
 function clientUnavailable(error) {
   document.querySelector("body > .mobile-nav")?.remove();
-  app.innerHTML = `<main id="main" tabindex="-1"><section class="integration-record portal-loading" role="alert"><h1>${error.status === 403 ? "Page unavailable" : "Information temporarily unavailable"}</h1><p>${error.status === 403 ? "This page is outside the access currently available to this account." : "We couldn’t retrieve the latest information. Please try again in a moment."}</p>${button("Try again", "reload")}${link("Return to overview", "home")}</section>${recovery()}</main>`;
+  app.innerHTML = `<main id="main" tabindex="-1"><section class="integration-record portal-loading" role="alert"><h1>${error.status === 403 ? "Page unavailable" : "Information temporarily unavailable"}</h1><p>${error.status === 403 ? "This account can’t access this page. Return to Overview, or contact your portal administrator if you need access." : "We couldn’t retrieve the latest information. Please try again in a moment."}</p>${error.status === 403 ? "" : button("Try again", "reload")}${link("Return to overview", "home")}</section>${recovery()}</main>`;
 }
 function gauge(checks) {
   const ticks = Array.from({ length: 61 }, (_, i) => {
@@ -778,7 +789,7 @@ function clientApplicationsPage(m, filter) {
     page = Math.min(state.applicationPages[key] ?? 0, maxPage),
     visible = matching.slice(page * pageSize, (page + 1) * pageSize);
   state.applicationPages[key] = page;
-  return `<header class="c6-page-title"><p class="c6-overline">Payer enrollments</p><h1>${filter ? esc(milestoneLabels[filter]) + " enrollments" : "Applications"}</h1><p>${matching.length} ${matching.length === 1 ? "enrollment" : "enrollments"}</p></header>${applicationRows(visible, filter)}${pageControls("client-application-page", filter ? milestoneLabels[filter] : "Application", page, matching.length, key)}`;
+  return `<header class="c6-page-title">${link("← Providers", "providers")}<h1>${filter ? esc(milestoneLabels[filter]) + " enrollments" : "Payer enrollments"}</h1><p>${matching.length} ${matching.length === 1 ? "enrollment" : "enrollments"}</p></header>${applicationRows(visible, filter, m)}${pageControls("client-application-page", filter ? milestoneLabels[filter] : "Payer enrollment", page, matching.length, key)}`;
 }
 function filteredProviders(m) {
   const query = state.providerSearch.trim().toLocaleLowerCase();
@@ -894,11 +905,11 @@ function cards(m) {
   return `<section id="provider-list" class="r8-provider-section r15-material-section"><div class="r15-material-backdrop r15-material-ribbon" aria-hidden="true"></div><div class="c6-section-heading portal-provider-heading"><div><h2>Your providers</h2><span>${providerCount}</span></div>${addProviderButton}</div><div class="portal-list-tools">${searchInput("providers", "Search providers", "Provider, payer or state", state.providerSearch)}${providerFilter(m)}</div><div class="portal-provider-grid" role="region" aria-label="Provider progress">${
     providers.map((provider) => providerCard(m, provider)).join("") ||
     (providerFiltered
-      ? '<p class="portal-search-empty">No providers match these filters.</p>'
-      : "<p>No provider applications are available.</p>")
-  }</div>${pageControls("client-provider-page", "Provider", state.providerPage, allProviders.length)}</section><section id="payer-list" class="r8-payers r15-material-section"><div class="r15-material-backdrop r15-material-fins" aria-hidden="true"></div><div class="c6-section-heading"><h2>Payer enrollments</h2><span>${payerCount}</span></div>${searchInput("payers", "Search payer enrollments", "Search by payer, provider, or state", state.payerSearch)}${applications.length ? applicationRows(applications) : state.payerSearch.trim() ? '<p class=\"portal-search-empty\">No payer enrollments match your search.</p>' : "<p>No payer enrollments are available.</p>"}${applications.length ? pageControls("client-payer-page", "Payer enrollment", state.payerPage, allApplications.length) : ""}</section>`;
+      ? `<div class="c6-empty"><p>No providers match this search and filter.</p>${button("Clear search and filter", "reset-provider-filters", "", "c6-text-link")}</div>`
+      : '<p class="portal-search-empty">No providers have been added yet.</p>')
+  }</div>${pageControls("client-provider-page", "Provider", state.providerPage, allProviders.length)}</section><section id="payer-list" class="r8-payers r15-material-section"><div class="r15-material-backdrop r15-material-fins" aria-hidden="true"></div><div class="c6-section-heading"><h2>Payer enrollments</h2><span>${payerCount}</span></div>${searchInput("payers", "Search payer enrollments", "Search by payer, provider, or state", state.payerSearch)}${applications.length ? applicationRows(applications, undefined, m) : state.payerSearch.trim() ? '<p class=\"portal-search-empty\">No payer enrollments match your search.</p>' : "<p>No payer enrollments are available.</p>"}${applications.length ? pageControls("client-payer-page", "Payer enrollment", state.payerPage, allApplications.length) : ""}</section>`;
 }
-function homeActionItems(m) {
+function homeActionItems(m, pendingCodeRequests) {
   const items = [];
   const documentsNeeded =
     m.documentProgress?.needsAction ??
@@ -906,7 +917,7 @@ function homeActionItems(m) {
       (request) => documentRequestState(m, request).needsClient,
     ).length;
   if (documentsNeeded) {
-    const title = `${documentsNeeded} document${documentsNeeded === 1 ? "" : "s"} to review`;
+    const title = `${documentsNeeded} document${documentsNeeded === 1 ? " needs" : "s need"} your attention`;
     items.push(
       m.databaseRecords
         ? button(
@@ -928,6 +939,26 @@ function homeActionItems(m) {
     )
       continue;
     const title = "Provide " + esc(request.fieldName);
+    items.push(
+      request.providerId
+        ? link(
+            title + icon("arrow"),
+            "provider",
+            request.providerId,
+            "portal-home-action",
+          )
+        : button(
+            title + icon("arrow"),
+            "focus-home-access",
+            request.id,
+            "portal-home-action",
+          ),
+    );
+  }
+
+  for (const request of pendingCodeRequests) {
+    if (request.codeSubmittedAt) continue;
+    const title = `Provide verification code for ${esc(request.portal)}`;
     items.push(
       request.providerId
         ? link(
@@ -1023,7 +1054,7 @@ function home(m) {
   );
   // Keep progress, payer outcomes, and the user's next action distinct.
   return `
-    ${homeActionItems(m)}
+    ${homeActionItems(m, pendingCodeRequests)}
     <div class="r11-hero-surface r12-infused portal-hero">
       <section class="r12-first-screen" aria-label="Practice enrollment progress">
         <div class="r12-main-reading">
@@ -1084,14 +1115,14 @@ function home(m) {
 }
 function profileSettingsPage(m) {
   const profile = state.clientData?.practice ?? m.practice;
-  return `<div class="c6-page-title profile-settings-title"><a class="c6-text-link" href="#/client/home">${icon("arrow")} Back to overview</a><p class="c6-overline">Account</p><h1>Settings &amp; Profile</h1><p>Manage your contact and practice information.</p></div><section class="c6-profile-settings-card"><form id="profile-settings-form" class="portal-form"><label for="profile-email">Email address</label><input id="profile-email" name="email" type="email" value="${esc(profile.email ?? "")}" readonly aria-describedby="profile-email-note"><small id="profile-email-note">Your sign-in email cannot be changed here.</small><label for="profile-full-name">Full name <span>Required</span></label><input id="profile-full-name" name="fullName" maxlength="120" autocomplete="name" value="${esc(profile.clientName ?? m.actor.name)}" required><label for="profile-company-name">Practice / company name <span>Required</span></label><input id="profile-company-name" name="companyName" maxlength="160" autocomplete="organization" value="${esc(profile.name ?? "")}" required><div class="profile-settings-grid"><div><label for="profile-npi">NPI number</label><input id="profile-npi" aria-describedby="profile-npi-note" name="npi" inputmode="numeric" maxlength="10" pattern="[0-9]{10}" value="${esc(profile.npi ?? "")}" placeholder="10-digit NPI"><small id="profile-npi-note">Enter a 10-digit NPI, or leave blank.</small></div><div><label for="profile-tax-id">Tax ID</label><input id="profile-tax-id" name="taxId" maxlength="32" value="${esc(profile.taxId ?? "")}" placeholder="Practice Tax ID"></div></div><div class="profile-settings-security"><span class="profile-settings-security-icon">${icon("settings")}</span><div><strong>Account security</strong><p>Password changes aren’t available on this screen.</p></div></div><p class="profile-settings-feedback" id="profile-settings-feedback" role="status" aria-live="polite"></p><button class="c6-primary" type="submit">Save changes ${icon("arrow")}</button></form></section><section class="c6-profile-settings-card c6-notification-preferences"><div><h2>Notification Preferences</h2><p>Choose optional updates and manage this device’s notifications.</p></div><a class="c6-primary" href="#/client/settings/notifications">Manage ${icon("arrow")}</a></section>`;
+  return `<div class="c6-page-title profile-settings-title"><a class="c6-text-link" href="#/client/home">${icon("arrow")} Back to overview</a><p class="c6-overline">Account</p><h1>Settings &amp; Profile</h1><p>Manage your contact and practice information.</p></div><section class="c6-profile-settings-card"><form id="profile-settings-form" class="portal-form"><label for="profile-email">Email address</label><input id="profile-email" name="email" type="email" value="${esc(profile.email ?? "")}" readonly aria-describedby="profile-email-note"><small id="profile-email-note">Your sign-in email cannot be changed here.</small><label for="profile-full-name">Full name <span>Required</span></label><input id="profile-full-name" name="fullName" maxlength="120" autocomplete="name" value="${esc(profile.clientName ?? m.actor.name)}" aria-describedby="profile-full-name-error" required><small id="profile-full-name-error" class="portal-field-error"></small><label for="profile-company-name">Practice / company name <span>Required</span></label><input id="profile-company-name" name="companyName" maxlength="160" autocomplete="organization" value="${esc(profile.name ?? "")}" aria-describedby="profile-company-name-error" required><small id="profile-company-name-error" class="portal-field-error"></small><div class="profile-settings-grid"><div><label for="profile-npi">NPI number</label><input id="profile-npi" aria-describedby="profile-npi-note profile-npi-error" name="npi" inputmode="numeric" maxlength="10" pattern="[0-9]{10}" value="${esc(profile.npi ?? "")}" placeholder="10-digit NPI"><small id="profile-npi-note">Enter a 10-digit NPI, or leave blank.</small><small id="profile-npi-error" class="portal-field-error"></small></div><div><label for="profile-tax-id">Tax ID</label><input id="profile-tax-id" name="taxId" maxlength="32" value="${esc(profile.taxId ?? "")}" placeholder="Practice Tax ID" aria-describedby="profile-tax-id-error"><small id="profile-tax-id-error" class="portal-field-error"></small></div></div><div class="profile-settings-security"><span class="profile-settings-security-icon">${icon("settings")}</span><div><strong>Account security</strong><p>Contact your portal administrator for help changing your password or sign-in email.</p></div></div><p class="profile-settings-feedback" id="profile-settings-feedback" role="status" aria-live="polite"></p><button class="c6-primary" type="submit">Save changes ${icon("arrow")}</button></form></section><section class="c6-profile-settings-card c6-notification-preferences"><div><h2>Notification Preferences</h2><p>Choose which optional updates you’re interested in. Your choices are saved to your profile.</p></div><a class="c6-primary" href="#/client/settings/notifications">Manage ${icon("arrow")}</a></section>`;
 }
 function notificationPreferencesPage(m) {
   const profile = state.clientData?.practice ?? m.practice,
     preferences = profile.notificationPreferences ?? {},
     option = (key, title, description) =>
       `<label class="notification-pref-row"><span><strong>${title}</strong><small>${description}</small></span><input class="notification-pref-switch" type="checkbox" name="${key}" ${preferences[key] === true ? "checked" : ""}></label>`;
-  return `<div class="c6-page-title profile-settings-title"><a class="c6-text-link" href="#/client/settings">${icon("arrow")} Back to Settings</a><p class="c6-overline">Account</p><h1>Notification Preferences</h1><p>Manage which optional updates you want recorded for your account.</p></div><section class="c6-profile-settings-card notification-preferences-card"><p class="notification-pref-note"><strong>Required alerts stay on.</strong> Security notifications, credentialing reminders, and document rejections cannot be turned off.</p><form id="notification-preferences-form" class="portal-form">${option("weeklyProgressDigest", "Weekly Progress Digest", "A weekly summary of credentialing progress and outstanding tasks.")}${option("marketingUpdates", "Marketing & Updates", "News about Phorzen features and company updates.")}<div class="notification-pref-row notification-pref-push"><span><strong>Browser Push Notifications</strong><small>Instant alerts on this device.</small></span><button type="button" disabled aria-disabled="true">Unavailable</button></div>${option("surveysFeedback", "Surveys & Feedback", "Occasional requests to share feedback about your experience.")}<p class="notification-pref-note notification-pref-delivery">Your choices are saved to your profile. Email and browser push delivery are not enabled in this portal.</p><p class="profile-settings-feedback" id="profile-settings-feedback" role="status" aria-live="polite"></p><button class="c6-primary" type="submit">Save Preferences</button></form></section>`;
+  return `<div class="c6-page-title profile-settings-title"><a class="c6-text-link" href="#/client/settings">${icon("arrow")} Back to Settings</a><p class="c6-overline">Account</p><h1>Notification Preferences</h1><p>Your preferences are saved to your profile. Email and browser push delivery are unavailable.</p></div><section class="c6-profile-settings-card notification-preferences-card"><p class="notification-pref-note">These choices cover optional updates. View in-app alerts in Notifications and track document requests and reviews in Documents.</p><form id="notification-preferences-form" class="portal-form">${option("weeklyProgressDigest", "Weekly Progress Digest", "A weekly summary of credentialing progress and outstanding tasks.")}${option("marketingUpdates", "Marketing & Updates", "News about Phorzen features and company updates.")}${option("surveysFeedback", "Surveys & Feedback", "Occasional requests to share feedback about your experience.")}<p class="profile-settings-feedback" id="profile-settings-feedback" role="status" aria-live="polite"></p><button class="c6-primary" type="submit">Save Preferences</button></form></section>`;
 }
 function payerNextStep(application, m) {
   const related = m.requirements.filter((request) =>
@@ -1101,6 +1132,11 @@ function payerNextStep(application, m) {
     return "Review the requested documents.";
   if (application.paused) return "Your team will update you when work resumes.";
   const status = String(application.status ?? "").toLowerCase();
+  if (
+    application.networkParticipation === "non_par" ||
+    ["denied", "rejected", "closed"].includes(status)
+  )
+    return "Contact your credentialing team with questions about this outcome.";
   if (
     application.lifecycle?.effective?.state === "active" ||
     status === "in network"
@@ -1115,8 +1151,6 @@ function payerNextStep(application, m) {
       : "Your team will verify when participation takes effect.";
   if (application.lifecycle?.submission || status === "sent")
     return "Your team is waiting for the payer’s response.";
-  if (["denied", "rejected", "closed"].includes(status))
-    return "Contact your credentialing team with questions about this outcome.";
   if (["pending", "not started", "in progress"].includes(status))
     return "Your team is preparing this enrollment.";
   return "Check enrollment details for the latest instructions.";
@@ -1127,6 +1161,9 @@ function payerProgress(application, m) {
     application.updatedAt,
     application.lifecycle?.submission?.occurredAt,
     ...(application.lifecycle?.followups ?? []).map(
+      (event) => event.occurredAt,
+    ),
+    ...(application.lifecycle?.outcomes ?? []).map(
       (event) => event.occurredAt,
     ),
     ...m.history
@@ -1140,13 +1177,15 @@ function payerProgress(application, m) {
   const latest = updates
     .filter((value) => value && Number.isFinite(Date.parse(value)))
     .sort((a, b) => Date.parse(b) - Date.parse(a))[0];
+  const effectiveAt = application.lifecycle?.effective?.effectiveAt;
   return `<dl class="portal-payer-progress">
-    <div><dt>Last update</dt><dd>${latest ? `<time datetime="${esc(latest)}">${esc(date(latest))}</time>` : "No update recorded"}</dd></div>
     <div><dt>Next step</dt><dd>${esc(payerNextStep(application, m))}</dd></div>
+    <div><dt>Last update</dt><dd>${latest ? `<time datetime="${esc(latest)}">${esc(date(latest))}</time>` : "No update recorded"}</dd></div>
+    <div><dt>Effective date</dt><dd>${effectiveAt ? `<time datetime="${esc(effectiveAt)}">${esc(date(effectiveAt))}</time>` : "Not recorded"}</dd></div>
   </dl>`;
 }
 
-function applicationRows(applications, filter, providerModel) {
+function applicationRows(applications, filter, m) {
   const rows = applications.map((application) => {
     const checkpoints = [
       { label: "Sent", recorded: !!application.lifecycle?.submission },
@@ -1183,7 +1222,7 @@ function applicationRows(applications, filter, providerModel) {
         <span class="r13-section-label">Current stage</span>
         <strong>${esc(application.status)}</strong>
       </div>
-      ${providerModel ? payerProgress(application, providerModel) : ""}
+      ${payerProgress(application, m)}
       <div class="portal-checkpoints">${checkpointMarkup}</div>`;
 
     return link(
@@ -1277,38 +1316,46 @@ function documents(m) {
         label: doc.status || "No status",
         tone: "received",
       };
+      const fileUnavailable = doc.hasFile && doc.fileAvailable === false;
+      const needsProvider = status === "action" && !doc.providerId;
       const upload =
         status === "action" && doc.providerId
           ? `<button type="button" class="c6-primary" data-action="local-add-document" data-id="${esc(doc.providerId)}" data-document-id="${esc(doc.id)}">Upload document ${icon("arrow")}</button>`
           : "";
-      const needsProvider = status === "action" && !doc.providerId;
       const help = needsProvider
         ? button(
             "Get help with this document",
             "local-document-help",
             doc.id,
-            "c6-text-link",
+            "c6-primary",
           )
         : "";
-      const saved = doc.hasFile
-        ? `<a class="c6-text-link" href="/api/client-data/documents/${encodeURIComponent(doc.id)}" target="_blank" rel="noopener noreferrer">View saved file</a>`
-        : "";
+      const saved =
+        doc.hasFile && !fileUnavailable
+          ? `<a class="${upload || help ? "c6-text-link" : "c6-primary"}" href="/api/client-data/documents/${encodeURIComponent(doc.id)}" target="_blank" rel="noopener noreferrer">View saved file <span class="sr-only">(opens in a new tab or downloads)</span></a>`
+          : "";
       const replace =
         doc.hasFile && doc.required && ["approved", "review"].includes(status)
-          ? `<button type="button" class="c6-text-link" data-action="local-replace-document" data-id="${esc(doc.providerId)}" data-document-id="${esc(doc.id)}">Replace document</button>`
+          ? `<button type="button" class="${fileUnavailable ? "c6-primary" : "c6-text-link"}" data-action="local-replace-document" data-id="${esc(doc.providerId)}" data-document-id="${esc(doc.id)}">Replace document</button>`
+          : "";
+      const reupload =
+        fileUnavailable &&
+        !doc.required &&
+        doc.providerId
+          ? `<button type="button" class="c6-primary" data-action="local-add-document" data-id="${esc(doc.providerId)}">Upload a new copy</button>`
           : "";
       return `<article class="local-doc-row local-doc-record is-${appearance.tone}">
       <div class="local-doc-row-head">
         <strong>${esc(doc.name)}</strong>
         <span class="local-doc-status is-${appearance.tone}">${esc(appearance.label)}</span>
       </div>
-      <p>${esc(doc.provider ?? "Practice-wide")} · ${doc.required ? "Required" : "Optional"} · ${doc.hasFile ? "File saved" : "No file attached"}</p>
+      <p>${esc(doc.provider ?? "Practice-wide")} · ${doc.required ? "Required" : "Optional"}${fileUnavailable ? "" : doc.hasFile ? " · File saved" : " · No file attached"}</p>
+      ${fileUnavailable ? '<p class="local-doc-unavailable">Saved file unavailable</p>' : ""}
       ${status === "action" && doc.note ? `<p>${esc(doc.note)}</p>` : ""}
       ${doc.comment ? `<p class="local-doc-note">Upload comment: ${esc(doc.comment)}</p>` : ""}
       ${doc.updatedAt ? `<small>Updated ${esc(date(doc.updatedAt))}</small>` : ""}
-      ${upload || saved || replace ? `<div class="local-doc-file-actions">${upload}${saved}${replace}</div>` : ""}
       ${needsProvider ? '<p class="c6-footnote">Ask your practice team to link this request to a provider so you can upload the file.</p>' : ""}
-      ${help ? `<div class="local-doc-file-actions">${help}</div>` : ""}
+      ${upload || help || saved || replace || reupload ? `<div class="local-doc-file-actions">${upload}${help}${saved}${replace}${reupload}</div>` : ""}
     </article>`;
     })
     .join("");
@@ -1358,52 +1405,35 @@ function historyView(m) {
 }
 function bindActivityControls() {
   for (const controls of app.querySelectorAll(
-    ".activity-filters, .activity-pagination",
+    ".activity-filters, .activity-pagination, [data-activity-reset]",
   ))
     controls.addEventListener("click", (event) => {
       const filterButton = event.target.closest?.("[data-activity-filter]"),
-        pageButton = event.target.closest?.("[data-activity-page]");
-      if (!filterButton && !pageButton) return;
+        pageButton = event.target.closest?.("[data-activity-page]:enabled"),
+        resetButton = event.target.closest?.("[data-activity-reset]");
+      if (!filterButton && !pageButton && !resetButton) return;
       event.preventDefault();
       if (!presentationCurrent()) {
         invalidateSharedSession();
         return;
       }
-      const all = state.viewModel?.history ?? [];
-      if (filterButton) {
+      if (resetButton) {
+        state.activitySearch = "";
+        state.activityFilter = "all";
+        state.activityPage = 0;
+      } else if (filterButton) {
         state.activityFilter = filterButton.dataset.activityFilter;
         state.activityPage = 0;
       } else {
-        const categoryFiltered =
-            state.activityFilter === "all"
-              ? all
-              : all.filter(
-                  (e) => e.displayContext?.category === state.activityFilter,
-                ),
-          filtered = categoryFiltered.filter((entry) =>
-            historySearchMatches(
-              entry,
-              state.viewModel,
-              state.activitySearch,
-              clientUi,
-            ),
-          ),
-          max = Math.max(0, Math.ceil(filtered.length / 8) - 1);
-        state.activityPage = Math.max(
-          0,
-          Math.min(
-            max,
-            state.activityPage +
-              (pageButton.dataset.activityPage === "next" ? 1 : -1),
-          ),
-        );
+        state.activityPage = Number(pageButton.dataset.activityPage);
       }
       render();
-      requestAnimationFrame(() =>
-        document
-          .querySelector(".c6-activity")
-          ?.scrollIntoView({ behavior: "smooth", block: "start" }),
-      );
+      const selector = resetButton
+        ? "[data-activity-search]"
+        : filterButton
+          ? '[data-activity-filter][aria-pressed="true"]'
+          : "#client-activity-results";
+      app.querySelector(selector)?.focus();
     });
 }
 
@@ -1492,7 +1522,11 @@ function application(m, id, filter) {
       ["Documents reviewed", `${approved} of ${requirements.length}`],
       [
         "Application sent",
-        life.submission ? date(life.submission.occurredAt) : "Not yet sent",
+        life.submission?.occurredAt
+          ? date(life.submission.occurredAt)
+          : life.submission
+            ? "Sent · date not recorded"
+            : "Not yet sent",
       ],
       [
         "Participation confirmed",
@@ -1511,7 +1545,7 @@ function application(m, id, filter) {
               : "Not active",
       ],
     ];
-  return `<div class="portal-application-report" data-enrollment-id="${esc(a.id)}"><header class="portal-detail-head">${link("← Applications", "applications", "", "c6-text-link", filter)}<p class="portal-demo-label">Demo workspace · Fictional practice · No live payer connection</p><h1>${esc(a.payer)}</h1><p>${esc(a.provider)} · ${esc(a.state)}</p></header>${practicePayerDirectory(m.practicePayerDirectory, a)}<div class="portal-detail-grid"><section class="integration-record"><h2>${esc(a.status)}</h2><p>${a.paused ? "Future work is paused for this application." : a.readiness.ready ? "Current prerequisite evidence is reviewed. Any open correction requests still need attention below. Payer outcomes remain separate." : "The next step is to complete these document checks."}</p>${!a.paused && !a.readiness.ready ? `<ul>${a.readiness.blockers.map((x) => `<li>${esc(x)}</li>`).join("")}</ul>` : ""}<ul class="portal-stage-list">${stages.map(([label, value]) => `<li><span>${esc(label)}</span><strong>${esc(value)}</strong></li>`).join("")}</ul>${effective.effectiveAt ? `<p>Effective date: ${esc(date(effective.effectiveAt))}</p>` : ""}${effective.writtenProofPending ? "<p>Written confirmation is still requested. A phone confirmation does not create a received document.</p>" : ""}${m.actions
+  return `<div class="portal-application-report" data-enrollment-id="${esc(a.id)}"><header class="portal-detail-head">${link("← Payer enrollments", "applications", "", "c6-text-link", filter)}<p class="portal-demo-label">Demo workspace · Fictional practice · No live payer connection</p><h1>${esc(a.payer)}</h1><p>${esc(a.provider)} · ${esc(a.state)}</p></header><section aria-label="Enrollment summary"><div class="portal-card-stage"><span class="r13-section-label">Current stage</span><strong>${esc(a.status)}</strong></div>${payerProgress(a, m)}</section>${practicePayerDirectory(m.practicePayerDirectory, a)}<div class="portal-detail-grid"><section class="integration-record"><h2>Enrollment milestones</h2><p>${a.paused ? "Future work is paused for this application." : a.readiness.ready ? "Current prerequisite evidence is reviewed. Any open correction requests still need attention below. Payer outcomes remain separate." : "The next step is to complete these document checks."}</p>${!a.paused && !a.readiness.ready ? `<ul>${a.readiness.blockers.map((x) => `<li>${esc(x)}</li>`).join("")}</ul>` : ""}<ul class="portal-stage-list">${stages.map(([label, value]) => `<li><span>${esc(label)}</span><strong>${esc(value)}</strong></li>`).join("")}</ul>${effective.writtenProofPending ? "<p>Written confirmation is still requested. A phone confirmation does not create a received document.</p>" : ""}${m.actions
     .filter((x) => x.applicationId === id)
     .map((x) => button(esc(x.label), "action", x.id, "c6-text-link"))
     .join(
@@ -1584,11 +1618,11 @@ function clientProviderForm(m) {
     );
   return `<form id="client-provider-form" class="portal-form">
     <input type="hidden" name="providerId" value="${crypto.randomUUID()}">
-    <p class="c6-sheet-context">Add a provider to ${esc(m.practice.name)} and connect any payer plans already used by your practice.</p>
-    <label for="new-provider-name">Full legal name</label><input id="new-provider-name" name="fullName" maxlength="160" autocomplete="name" required>
+    <p class="c6-sheet-context">Add a provider to ${esc(m.practice.name)}. Full legal name and specialty are required.</p>
+    <label for="new-provider-name">Full legal name (required)</label><input id="new-provider-name" name="fullName" maxlength="160" autocomplete="name" required>
     <div class="client-provider-form-grid">
       <div><label for="new-provider-npi">Individual NPI (Type 1)</label><input id="new-provider-npi" name="npi" inputmode="numeric" maxlength="10" pattern="[0-9]{10}" title="Enter exactly 10 digits" placeholder="10-digit NPI"></div>
-      <div><label for="new-provider-specialty">Specialty</label><select id="new-provider-specialty" name="specialty" required>${options(catalog.specialties ?? [], "Specialty")}</select></div>
+      <div><label for="new-provider-specialty">Specialty (required)</label><select id="new-provider-specialty" name="specialty" required>${options(catalog.specialties ?? [], "Specialty")}</select></div>
       <div><label for="new-provider-email">Email</label><input id="new-provider-email" name="email" type="email" maxlength="254"></div>
       <div><label for="new-provider-phone">Phone</label><input id="new-provider-phone" name="phone" type="tel" maxlength="40"></div>
       <div><label for="new-provider-tax-id">Tax ID</label><input id="new-provider-tax-id" name="taxId" maxlength="32"></div>
@@ -1825,7 +1859,7 @@ function nav(page) {
         ? [
             ["home", "Overview", "home"],
             ["providers", "Providers", "users"],
-            ["documents", "Requests", "docs"],
+            ["documents", "Documents", "docs"],
             ["menu", "Menu", "menu"],
           ]
         : [
@@ -1836,7 +1870,8 @@ function nav(page) {
           ];
   let selected = items.findIndex((x) => x[0] === page);
   if (page === "provider") selected = role === "client" ? 1 : 2;
-  if (page === "application") selected = role === "client" ? 1 : 2;
+  if (page === "application" || page === "applications")
+    selected = role === "client" ? 1 : 2;
   if (selected < 0) selected = 3;
   return `<nav class="mobile-nav" aria-label="Portal navigation"><span class="dock-selection" aria-hidden="true"></span>${items.map(([id, label, glyph], i) => (id === "menu" && role === "client" ? `<button type="button" class="nav-link menu-action" data-action="quick-actions" aria-label="Open workspace menu"><span class="dock-icon">${icon(glyph)}</span><span>${label}</span></button>` : `<a class="nav-link ${selected === i ? "selected" : ""}" href="#/client/${id}" ${selected === i ? 'aria-current="page"' : ""}><span class="dock-icon">${icon(glyph)}</span><span>${label}</span></a>`)).join("")}</nav>`;
 }
@@ -2073,8 +2108,13 @@ function displayClient({ navigation = false } = {}) {
   state.workspace = cached.workspace;
   state.model = portalModel(cached.workspace);
   render();
-  if (navigation)
+  if (navigation) {
     document.querySelector("#main")?.focus({ preventScroll: true });
+    if (r.page === "providers" && state.providerListScroll !== null) {
+      window.scrollTo({ top: state.providerListScroll, behavior: "instant" });
+      state.providerListScroll = null;
+    }
+  }
   return cached;
 }
 function observeClient() {
@@ -2937,7 +2977,7 @@ function showLocalDocumentForm(
       : requested
         ? "Upload the required document"
         : "Upload a document",
-    `<form id="local-document-form" class="portal-form"><input type="hidden" name="recordId" value="${esc(recordId)}"><input type="hidden" name="requirementId" value="${esc(requested?.id ?? "")}"><input type="hidden" name="replace" value="${replaceExisting ? "true" : "false"}"><p>Accepted format: UTF-8 .txt · max 20 KB.</p>${requested ? `<p class="c6-sheet-context">${esc(requested.name)} · ${replaceExisting ? "The new file replaces the saved copy and returns this same record to review." : "This upload updates the required record and keeps its provider relation."}</p><input type="hidden" name="providerId" value="${esc(requested.providerId)}"><p class="c6-footnote">Provider: ${esc(requested.provider ?? "Clinic provider")}</p>` : `<label for="local-doc-provider">Provider</label><select id="local-doc-provider" name="providerId" required>${providers.map((p) => `<option value="${esc(p.id)}" ${p.id === providerId ? "selected" : ""}>${esc(p.name)}</option>`).join("")}</select>`}<label for="local-doc-file">Text file (.txt)</label><input id="local-doc-file" name="file" type="file" accept="text/plain,.txt" required><details class="c6-sheet-detail"><summary>Add a comment (optional)</summary><label for="local-doc-comment">Comment</label><textarea id="local-doc-comment" name="comment" maxlength="1000" rows="3"></textarea></details><progress id="local-upload-progress" max="3" value="0" aria-label="Upload and refresh progress"></progress><p id="local-upload-stage" class="local-upload-stage" role="status" aria-live="polite"></p><p id="local-form-error" role="alert"></p><button type="submit" class="c6-primary"><span data-local-upload-label>${replaceExisting ? "Replace and send for review" : requested ? "Upload and update required record" : "Upload document"}</span></button></form>`,
+    `<form id="local-document-form" class="portal-form"><input type="hidden" name="recordId" value="${esc(recordId)}"><input type="hidden" name="requirementId" value="${esc(requested?.id ?? "")}"><input type="hidden" name="replace" value="${replaceExisting ? "true" : "false"}">${requested ? `<p class="c6-sheet-context">${esc(requested.name)} · ${replaceExisting ? "The new file replaces the saved copy and returns this same record to review." : "This upload updates the required record and keeps its provider relation."}</p><input type="hidden" name="providerId" value="${esc(requested.providerId)}"><p class="c6-footnote">Provider: ${esc(requested.provider ?? "Clinic provider")}</p>` : `<label for="local-doc-provider">Provider</label><select id="local-doc-provider" name="providerId" required>${providers.map((p) => `<option value="${esc(p.id)}" ${p.id === providerId ? "selected" : ""}>${esc(p.name)}</option>`).join("")}</select>`}<label for="local-doc-file">Document file</label><p id="local-doc-file-help">Synthetic UTF-8 .txt files only, up to 20 KB.</p><input id="local-doc-file" name="file" type="file" aria-describedby="local-doc-file-help" accept="text/plain,.txt" required><details class="c6-sheet-detail"><summary>Add a comment (optional)</summary><label for="local-doc-comment">Comment</label><textarea id="local-doc-comment" name="comment" maxlength="1000" rows="3"></textarea></details><progress id="local-upload-progress" max="3" value="0" aria-label="Upload and refresh progress"></progress><p id="local-upload-stage" class="local-upload-stage" role="status" aria-live="polite"></p><p id="local-form-error" role="alert"></p><button type="submit" class="c6-primary"><span data-local-upload-label>${replaceExisting ? "Replace and send for review" : requested ? "Upload and update required record" : "Upload document"}</span></button></form>`,
   );
 }
 function practiceInputMessage(field) {
@@ -3664,17 +3704,19 @@ document.addEventListener(
         });
       }
       if (!presentationCurrent() || !form.isConnected) return;
-      if (form.id === "local-create-support-form")
-        state.clientSupportRequestDraft = null;
-      else state.clientProviderDraft = null;
-      if (form.id === "client-provider-form") dialog.close();
-      await refreshClientData();
-      if (presentationCurrent())
-        notice(
-          form.id === "client-provider-form"
-            ? "Provider added to your practice."
-            : "Support request saved to your conversations.",
+      if (form.id === "client-provider-form") {
+        state.clientProviderDraft = null;
+        notice("Provider added to your practice.");
+        await navigateClient(
+          routeHash({ page: "provider", id: values.providerId }),
         );
+        return;
+      }
+      state.clientSupportRequestDraft = null;
+      notice("Support request sent.");
+      await navigateClient(
+        routeHash({ page: "support", id: form.dataset.ticketId }),
+      );
     } catch (failure) {
       if (error)
         error.textContent =
@@ -3831,18 +3873,20 @@ document.addEventListener(
       notice("Your client session is no longer current. Sign in again.");
       return;
     }
-    const submit = form.querySelector("button[type=submit]"),
+    const reply = form.querySelector("[name=comment]"),
+      submit = form.querySelector("button[type=submit]"),
       submitLabel = submit?.textContent,
       error = form.querySelector("[data-support-reply-error]");
-    if (submit?.disabled) return;
+    if (!reply || submit?.disabled) return;
     if (error) error.textContent = "";
+    reply.readOnly = true;
     if (submit) {
       submit.disabled = true;
       submit.setAttribute("aria-busy", "true");
       submit.textContent = "Saving reply…";
     }
     try {
-      const comment = form.querySelector("[name=comment]")?.value?.trim();
+      const comment = reply.value.trim();
       if (!comment)
         throw Object.assign(Error("Write a message before saving."), {
           code: "LOCAL_INPUT_INVALID",
@@ -3865,10 +3909,19 @@ document.addEventListener(
       if (!presentationCurrent() || !form.isConnected) return;
       if (state.clientReplyDraft?.ticketId === form.dataset.ticketId)
         state.clientReplyDraft = null;
-      await refreshClientData({ latest: true });
+      reply.value = "";
+      const refreshed = await refreshClientData({
+        latest: true,
+        failureMessage:
+          "Your reply was saved. Try again to refresh the conversation.",
+      });
       if (!presentationCurrent()) return;
       notice(
-        result.replayed ? "This reply was already saved." : "Reply saved.",
+        refreshed === false
+          ? "Reply saved. Refresh to see it in the conversation."
+          : result.replayed
+            ? "This reply was already saved."
+            : "Reply sent.",
       );
     } catch (failure) {
       const message =
@@ -3876,10 +3929,13 @@ document.addEventListener(
           ? "Your reply could not be saved. Please try again or contact support."
           : failure.code === "LOCAL_SUPPORT_TICKET_NOT_FOUND"
             ? "This support conversation is no longer available. Refresh the page."
-            : failure.message;
+            : failure.code === "SUPPORT_CONVERSATION_CLOSED"
+              ? "This conversation is closed. Your unsent reply is still here."
+              : failure.message;
       if (error) error.textContent = message;
       else notice(message);
     } finally {
+      reply.readOnly = false;
       if (submit?.isConnected) {
         submit.disabled = false;
         submit.removeAttribute("aria-busy");
@@ -4111,6 +4167,38 @@ document.addEventListener("submit", async (event) => {
   }
 });
 
+const profileFieldErrors = {
+  fullName: "Enter your full name using up to 120 characters.",
+  companyName: "Enter your practice or company name using up to 160 characters.",
+  npi: "Enter a 10-digit NPI, or leave it blank.",
+  taxId: "Enter a Tax ID using up to 32 characters.",
+};
+function showFieldError(field, message) {
+  if (!field?.id) return false;
+  const feedback = field.form?.querySelector(`#${field.id}-error`);
+  if (!feedback?.classList.contains("portal-field-error")) return false;
+  feedback.textContent = message;
+  if (message) field.setAttribute("aria-invalid", "true");
+  else field.removeAttribute("aria-invalid");
+  return true;
+}
+document.addEventListener("invalid", (event) => {
+  const field = event.target;
+  if (field.form?.id === "profile-settings-form") {
+    showFieldError(field, profileFieldErrors[field.name] ?? field.validationMessage);
+  } else if (field.form?.id === "sign-in") {
+    showFieldError(field, field.name === "email"
+      ? "Enter a valid email address."
+      : "Enter your password.");
+  }
+}, true);
+document.addEventListener("input", (event) => {
+  const field = event.target;
+  if (["profile-settings-form", "sign-in"].includes(field.form?.id))
+    showFieldError(field, "");
+  if (field.form?.id === "profile-settings-form")
+    field.form.querySelector("#profile-settings-feedback").textContent = "";
+});
 document.addEventListener("submit", async (event) => {
   const profileForm = event.target;
   const isNotificationPreferences =
@@ -4132,6 +4220,15 @@ document.addEventListener("submit", async (event) => {
     values = Object.fromEntries(new FormData(profileForm));
   const originalButtonMarkup = button.innerHTML;
   const clean = (value) => String(value ?? "").trim();
+  if (!isNotificationPreferences) {
+    for (const name of ["fullName", "companyName"]) {
+      if (clean(values[name])) continue;
+      const field = profileForm.elements.namedItem(name);
+      showFieldError(field, profileFieldErrors[name]);
+      field.focus();
+      return;
+    }
+  }
   button.disabled = true;
   button.setAttribute("aria-busy", "true");
   button.textContent = isNotificationPreferences
@@ -4187,10 +4284,8 @@ document.addEventListener("submit", async (event) => {
       const savedFeedback = app.querySelector("#profile-settings-feedback");
       if (savedFeedback)
         savedFeedback.textContent = "Notification preferences saved.";
-    } else {
-      // Keep a clear success message visible after the home screen loads.
-      notice("Profile saved successfully.");
-      navigateClient("#/client/home");
+    } else if (profileForm.isConnected) {
+      feedback.textContent = "Profile changes saved.";
     }
   } catch (error) {
     if (
@@ -4201,14 +4296,22 @@ document.addEventListener("submit", async (event) => {
       return;
     const currentFeedback = app.querySelector("#profile-settings-feedback");
     if (!currentFeedback) return;
+    if (!isNotificationPreferences && error.code === "LOCAL_INPUT_INVALID") {
+      const field = profileForm.elements.namedItem(error.field ?? "");
+      const message = Object.hasOwn(profileFieldErrors, error.field)
+        ? profileFieldErrors[error.field]
+        : "";
+      if (message && showFieldError(field, message)) {
+        field.focus();
+        return;
+      }
+    }
     currentFeedback.classList.add("is-error");
     currentFeedback.textContent =
       error.code === "LOCAL_DATABASE_WRITE_DENIED"
         ? "Profile edits are not enabled for this account yet. Ask your administrator to enable them."
         : error.code === "LOCAL_INPUT_INVALID"
-          ? error.field === "npi"
-            ? "NPI must contain exactly 10 digits."
-            : "Check the required profile fields and try again."
+          ? "Check the profile fields and try again."
           : error.message;
   } finally {
     if (profileForm.isConnected) {
@@ -4237,9 +4340,11 @@ document.addEventListener("submit", async (event) => {
   event.preventDefault();
   if (form.id === "sign-in") {
     const button = form.querySelector("button"),
+      error = form.querySelector("#sign-in-error"),
       epoch = ++state.sessionEpoch,
       ticket = ++state.generation;
     button.disabled = true;
+    error.textContent = "";
     state.signingIn = epoch;
     clearClient();
     const startedAt = Date.now();
@@ -4269,7 +4374,12 @@ document.addEventListener("submit", async (event) => {
         sessionScope.isCurrent(completion?.scope) &&
         form.isConnected
       )
-        form.querySelector("#sign-in-error").textContent = e.message;
+        error.textContent =
+          e.code === "ACTIVE_PROFILE_REQUIRED"
+            ? "Ask your portal administrator to connect this account to your portal profile."
+            : e.status === 401
+              ? "We couldn’t sign you in. Check your email and password and try again."
+              : "Sign-in is temporarily unavailable. Try again in a moment.";
     } finally {
       if (state.signingIn === epoch) {
         state.signingIn = null;
@@ -4974,6 +5084,12 @@ document.addEventListener("click", async (event) => {
       document
         .getElementById(id)
         ?.scrollIntoView({ behavior: "smooth", block: "start" });
+    } else if (action === "reset-provider-filters") {
+      state.providerSearch = "";
+      state.providerNeedsDocumentsOnly = false;
+      state.providerPage = 0;
+      render();
+      app.querySelector('[data-list-search="providers"]')?.focus();
     } else if (action === "client-provider-page") {
       const m = state.viewModel ?? state.model,
         providers = filteredProviders(m);
@@ -5055,6 +5171,7 @@ document.addEventListener("click", async (event) => {
     } else if (action === "focus-home-access") {
       (
         document.getElementById(`portal-credential-${id}`) ??
+        document.getElementById(`portal-code-${id}`) ??
         app.querySelector("#portal-home-access")
       )?.focus();
     } else if (action === "add-client-provider") {
@@ -5062,6 +5179,8 @@ document.addEventListener("click", async (event) => {
         throw Error("Provider setup is unavailable for this account.");
       open("Add provider", clientProviderForm(state.viewModel ?? state.model));
       restoreProviderDraft(dialog.querySelector("#client-provider-form"));
+    } else if (action === "start-support-request") {
+      app.querySelector("#new-support-subject")?.focus();
     } else if (action === "view-notification") {
       const notification = state.viewModel?.history?.find(
         (entry) =>
@@ -5315,11 +5434,10 @@ document.addEventListener("click", (event) => {
   const a = event.target.closest('a[href^="#/client/"],a[href^="#/internal/"]');
   if (!a) return;
   event.preventDefault();
-  if (
-    state.session?.actor.role === "client" &&
-    clientMenu.settle(() => navigateClient(a.hash))
-  )
+  if (state.session?.actor.role === "client") {
+    if (!clientMenu.settle(() => navigateClient(a.hash))) navigateClient(a.hash);
     return;
+  }
   if (location.hash === a.hash) return;
   history.pushState({ portal: 1 }, "", a.hash);
   state.notificationsOpen = false;

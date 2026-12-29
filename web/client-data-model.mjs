@@ -47,11 +47,12 @@ export function clientDataModel(base, data) {
       paused: false,
       readiness: { ready: true, blockers: [] },
       lifecycle: {
-        submission: sent ? { occurredAt: savedAt } : null,
+        submission: sent ? { occurredAt: row.submittedAt ?? null } : null,
         effective: confirmed
           ? {
               state: inNetwork ? "active" : "verified-future",
-              effectiveAt: inNetwork ? savedAt : null,
+              // The client database contract has no participation effective date.
+              effectiveAt: null,
             }
           : null,
         followups: relevant.map((f) => ({

@@ -132,7 +132,9 @@ export function historyPage(m, ui, options = {}) {
       ["email", "Email logs"],
       ["followup", "Payer follow-ups"],
     ],
-    filter = database ? (options.filter ?? "all") : "all",
+    filter = database && filters.some(([id]) => id === options.filter)
+      ? options.filter
+      : "all",
     categoryRecords =
       database && filter !== "all"
         ? records.filter((e) => e.displayContext?.category === filter)
@@ -147,7 +149,7 @@ export function historyPage(m, ui, options = {}) {
     visible = matching.slice(page * pageSize, (page + 1) * pageSize);
   const pagination =
     database && pages > 1
-      ? `<nav class="portal-pagination activity-pagination" aria-label="Timeline pages"><button type="button" data-activity-page="previous" ${page === 0 ? "disabled" : ""}>Previous</button><span>Showing ${page * pageSize + 1}–${Math.min((page + 1) * pageSize, matching.length)} of ${matching.length}</span><button type="button" data-activity-page="next" ${page >= pages - 1 ? "disabled" : ""}>Next</button></nav>`
+      ? `<nav class="portal-pagination activity-pagination" aria-label="Activity pages"><button type="button" data-activity-page="${page - 1}" ${page === 0 ? "disabled" : ""}>Previous</button><span>Showing ${page * pageSize + 1}–${Math.min((page + 1) * pageSize, matching.length)} of ${matching.length}</span><button type="button" data-activity-page="${page + 1}" ${page >= pages - 1 ? "disabled" : ""}>Next</button></nav>`
       : "";
   const filtersHtml = database
     ? `<nav class="activity-filters" aria-label="Filter timeline updates">${filters.map(([id, label]) => `<button type="button" data-activity-filter="${id}" aria-pressed="${filter === id}">${label}</button>`).join("")}</nav>`
@@ -157,15 +159,18 @@ export function historyPage(m, ui, options = {}) {
     matchCount = `${matching.length} ${query ? (matching.length === 1 ? "match" : "matches") : matching.length === 1 ? "update" : "updates"}`,
     searchHtml = `<label class="portal-list-search activity-search"><svg viewBox="0 0 24 24" aria-hidden="true"><circle cx="10.8" cy="10.8" r="6.8"></circle><path d="m16 16 5 5"></path></svg><input type="search" data-activity-search autocomplete="off" aria-controls="client-activity-results" aria-label="Search ${esc(selectedLabel.toLowerCase())}" placeholder="Search ${esc(selectedLabel.toLowerCase())}" value="${esc(options.search ?? "")}"></label>`,
     emptyTitle = query
-      ? `No ${esc(selectedLabel.toLowerCase())} match your search.`
+      ? "No updates match your search."
       : filter === "all"
         ? "No saved updates yet."
         : `No ${esc(selectedLabel.toLowerCase())} yet.`,
     emptyDescription = query
-      ? "Try another search, or choose a different category above."
+      ? "Try a different search or reset to see all updates."
       : filter === "all"
         ? "Your updates will appear here."
-        : "Choose another filter to see other recent updates.";
+        : "Reset the filter to see all updates.",
+    reset = query || filter !== "all"
+      ? '<button type="button" class="c6-text-link" data-activity-reset>Reset search and filters</button>'
+      : "";
   const events = visible.map((event) => {
     const context = event.displayContext;
     const category = filters.find(([id]) => id === context?.category)?.[1];
@@ -183,7 +188,7 @@ export function historyPage(m, ui, options = {}) {
       ${event.reference ? `<div class="c6-reference"><span>Recorded reference <strong>${esc(event.reference)}</strong></span></div>` : ""}
     </article>`;
   }).join("");
-  return `<div class="c6-page-title"><p class="c6-overline">Your journey</p><h1>Your timeline</h1><p>${database ? "Your latest updates appear first." : "Saved changes and completed steps. Each enrollment keeps its own outcome."}</p></div>${filtersHtml}<div class="activity-results-tools">${searchHtml}<p class="activity-count" role="status">${matchCount}</p></div><section id="client-activity-results" class="c6-history c6-activity">${events || `<div class="c6-empty"><h2>${emptyTitle}</h2><p>${emptyDescription}</p></div>`}</section>${database ? `${pagination}` : `<section class="c6-history-links"><h2>Payer follow-up histories</h2>${m.applications.map((a) => ui.link(`${esc(a.payer)} · ${esc(a.provider)} →`, "application", a.id, "c6-history-link")).join("")}</section>`}`;
+  return `<div class="c6-page-title"><p class="c6-overline">Your journey</p><h1>Your timeline</h1><p>${database ? "Your latest updates appear first." : "Saved changes and completed steps. Each enrollment keeps its own outcome."}</p></div>${filtersHtml}<div class="activity-results-tools">${searchHtml}<p id="activity-result-count" class="activity-count" role="status"><strong>${esc(selectedLabel)}</strong> · ${matchCount}</p></div><section id="client-activity-results" class="c6-history c6-activity" tabindex="-1" aria-labelledby="activity-result-count">${events || `<div class="c6-empty"><h2>${emptyTitle}</h2><p>${emptyDescription}</p>${reset}</div>`}</section>${database ? pagination : `<section class="c6-history-links"><h2>Payer follow-up histories</h2>${m.applications.map((a) => ui.link(`${esc(a.payer)} · ${esc(a.provider)} →`, "application", a.id, "c6-history-link")).join("")}</section>`}`;
 }
 export function updatesSheet(m, ui) {
   const needs = m.requirements.filter(
@@ -208,7 +213,7 @@ export function notificationsPopover(m, ui) {
     html: `<section id="c6-notification-popover" class="c6-notification-popover" aria-label="Notifications" ${
       ui.open ? "" : "hidden"
     }><header class="c6-notification-popover-header"><h2>Notifications <span>${
-      unread ? `${unread} new` : "0 new"
+      `${unread} unread`
     }</span></h2>${
       unread
         ? '<button type="button" class="c6-text-link" data-action="mark-all-notifications-read">Mark all as read</button>'
@@ -221,8 +226,8 @@ export function notificationsPopover(m, ui) {
                 `<article class="c6-notification-item ${event.displayContext?.read === true ? "is-read" : "is-unread"}"><span class="c6-notification-item-icon">${event.displayContext?.read === true ? ui.icon("check") : '<span class="c6-notification-unread-dot" aria-hidden="true"></span>'}</span><div><div class="c6-notification-item-heading"><strong>${esc(event.summary)}</strong>${event.displayContext?.read !== true ? "<span>Unread</span>" : ""}<time>${esc(ui.date(event.at))}</time></div>${event.clientDetails ? `<p>${esc(event.clientDetails)}</p>` : ""}<button type="button" class="c6-text-link c6-notification-details" data-action="view-notification" data-id="${esc(event.displayContext?.notificationId)}">View details</button>${event.displayContext?.read !== true ? `<button type="button" class="c6-text-link" data-action="mark-notification-read" data-id="${esc(event.displayContext?.notificationId)}">Mark as read</button>` : ""}</div></article>`,
             )
             .join("")}</div>`
-        : '<div class="c6-notification-empty"><strong>You’re all caught up.</strong><p>New in-app notifications will appear here.</p></div>'
-    }<footer class="c6-notification-popover-footer"><span>${esc(m.practice.name)}</span><a href="#/client/activity">View all updates</a></footer></section>`,
+        : '<div class="c6-notification-empty"><strong>No notifications yet.</strong><p>In-app alerts will appear here.</p></div>'
+    }<footer class="c6-notification-popover-footer"><p>Check Documents for requests and review status, and Activity for your update history.</p><nav aria-label="Related pages"><a href="#/client/documents">Open Documents</a><a href="#/client/activity">View Activity</a></nav></footer></section>`,
     unread,
   };
 }
@@ -303,7 +308,7 @@ export function supportPage(m, ui, draft = {}, requestDraft = {}, threadId) {
       return `<li>${ui.link(summary, "support", thread.id, "portal-support-list-link")}</li>`;
     })
     .join("");
-  const conversationSection = `<section class="c6-messages recent-messages"><h2>Your conversations</h2>${
+  const conversationSection = `<section class="c6-messages recent-messages"><div class="c6-section-heading portal-support-list-heading"><h2>Your conversations</h2>${m.databaseRecords ? ui.button("New request", "start-support-request", "", "c6-primary") : ""}</div>${
     threadList
       ? `<ul class="portal-support-list">${threadList}</ul>`
       : "<p>No conversations yet.</p>"

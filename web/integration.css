@@ -317,21 +317,19 @@ body[data-interface="client"] .c6-notification-popover .c6-notification-item-hea
   font-size: 12px;
 }
 .c6-notification-popover-footer {
-  display: flex;
-  align-items: center;
-  justify-content: space-between;
-  gap: 12px;
-  padding: 0 14px;
+  padding: 10px 14px 0;
   border-top: 1px solid #edf1f6;
   background: #fff;
-  color: #8492a7;
-  font-size: 11px;
+  color: #526783;
+  font-size: 12px;
 }
-.c6-notification-popover-footer span {
-  min-width: 0;
-  overflow: hidden;
-  text-overflow: ellipsis;
-  white-space: nowrap;
+.c6-notification-popover-footer p {
+  margin: 0;
+}
+.c6-notification-popover-footer nav {
+  display: flex;
+  flex-wrap: wrap;
+  gap: 0 16px;
 }
 .c6-notification-popover-footer a {
   display: inline-flex;
@@ -479,25 +477,6 @@ body[data-interface="client"] .c6-notification-popover .c6-notification-item-hea
   outline: 3px solid rgb(53 94 211 / 30%);
   outline-offset: 2px;
 }
-.notification-pref-push {
-  cursor: default;
-}
-body[data-interface="client"] .notification-pref-push button:disabled {
-  flex: 0 0 auto;
-  opacity: 1;
-  padding: 9px 13px;
-  border: 1px solid #dce5f0;
-  border-radius: 9px;
-  background: #f4f6f9;
-  color: #526783;
-  font: inherit;
-  font-size: 13px;
-}
-.notification-pref-delivery {
-  margin: 4px 0 !important;
-  background: #f5f7fa;
-  color: #62738c;
-}
 .notification-preferences-card .profile-settings-feedback:not(:empty) {
   margin: 0;
 }
@@ -571,11 +550,13 @@ body[data-interface="client"] .notification-preferences-card > .notification-pre
   background: #fff2eb;
   color: #913819;
 }
-@media (max-width: 420px) {
-  .notification-pref-push {
-    flex-direction: column;
-    align-items: flex-start;
-  }
+.portal-field-error:empty {
+  display: none;
+}
+body[data-interface="client"] .portal-field-error:not(:empty) {
+  display: block;
+  margin-top: 4px;
+  color: #913819;
 }
 body[data-interface="client"] main :is(a, button):focus-visible {
   outline: 3px solid #315eab;
@@ -638,9 +619,6 @@ body[data-interface="client"] main :is(a, button):focus-visible {
   }
   .notification-pref-row small {
     max-width: 39ch;
-  }
-  .notification-pref-push button {
-    font-size: 12px;
   }
 }
 .integration-error {
@@ -2555,6 +2533,11 @@ body[data-role="client"] .portal-add-provider-button > span {
     grid-template-columns: minmax(0, 1fr);
   }
 }
+@media (max-width: 420px) {
+  body[data-role="client"] .portal-provider-heading > .portal-add-provider-button {
+    width: 100%;
+  }
+}
 
 body[data-interface="client"] .portal-list-search {
   position: relative;
@@ -3285,6 +3268,14 @@ body[data-interface="client"] .activity-results-tools .activity-search {
 body[data-interface="client"] .activity-results-tools .activity-count {
   margin: 0.375rem 0 0;
   text-align: start;
+  color: #526783;
+  font-size: 0.875rem;
+}
+body[data-interface="client"] [data-activity-reset] {
+  min-height: 44px;
+}
+body[data-interface="client"] #client-activity-results {
+  scroll-margin-top: 84px;
 }
 body[data-interface="client"] .activity-results-tools + .c6-history.c6-activity {
   margin-block-start: 0.75rem;
@@ -3595,6 +3586,14 @@ body[data-interface="client"] .portal-support-list {
   padding: 0;
   margin: 12px 0 20px;
 }
+body[data-interface="client"] .portal-support-list-heading {
+  align-items: center;
+  flex-wrap: wrap;
+  gap: 8px 16px;
+}
+body[data-interface="client"] .portal-support-list-heading button {
+  min-height: 44px;
+}
 body[data-interface="client"] .portal-support-list-link {
   display: flex;
   flex-wrap: wrap;
@@ -3680,7 +3679,7 @@ body[data-interface="client"] [data-client-support-reply] textarea {
   resize: vertical;
 }
 @media (max-width: 760px) {
-  body[data-interface="client"]:has([data-client-support-reply] textarea:focus, #local-create-support-form :is(input, textarea):focus) > .mobile-nav {
+  body[data-interface="client"]:has([data-client-support-reply]:focus-within, #local-create-support-form:focus-within) > .mobile-nav {
     visibility: hidden;
   }
 }
@@ -3825,7 +3824,7 @@ body[data-interface="client"] .portal-payer-progress dd {
 }
 @media (min-width: 650px) {
   body[data-interface="client"] .portal-payer-progress {
-    grid-template-columns: minmax(0, 1fr) minmax(0, 2fr);
+    grid-template-columns: minmax(0, 2fr) repeat(2, minmax(0, 1fr));
   }
 }
 
@@ -4018,8 +4017,12 @@ body[data-interface="client"] .local-doc-history .c6-section-heading [data-actio
   border-color: #254c86;
   color: #fff;
 }
-body[data-interface="client"] .local-doc-record [data-action="local-replace-document"] {
+body[data-interface="client"] .local-doc-record .c6-text-link[data-action="local-replace-document"] {
   background: #fff;
+}
+body[data-interface="client"] .local-doc-record .local-doc-unavailable {
+  color: #8a321f;
+  font-weight: 600;
 }
 body[data-interface="client"] .local-doc-record .local-doc-status {
   font-size: 12px;
