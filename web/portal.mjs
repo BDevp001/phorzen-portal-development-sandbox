@@ -110,6 +110,7 @@ const state = {
   internalPracticePage: 0,
   internalProviderSearch: "",
   internalProviderPage: 0,
+  internalProviderDirectoryPageSize: 5,
   internalDirectoryPageSize: 5,
   internalReportingSearch: "",
   internalReportingPage: 0,
@@ -1909,6 +1910,7 @@ function render() {
         providerSearch: state.internalProviderSearch,
         providerPage: state.internalProviderPage,
         directoryPageSize: state.internalDirectoryPageSize,
+        providerDirectoryPageSize: state.internalProviderDirectoryPageSize,
         reportingSearch: state.internalReportingSearch,
         reportingPage: state.internalReportingPage,
         reportingFilter: state.internalReportingFilter,
@@ -3945,6 +3947,7 @@ document.addEventListener(
   },
   true,
 );
+const staffReplyAttempts = new WeakMap();
 document.addEventListener(
   "submit",
   async (event) => {
@@ -3958,34 +3961,58 @@ document.addEventListener(
     }
     const button = form.querySelector("button[type=submit]"),
       error = form.querySelector(".internal-reply-error"),
-      message = form.querySelector("[name=message]")?.value?.trim();
+      input = form.querySelector("[name=message]"),
+      message = input?.value.trim();
+    if (!button || button.disabled) return;
     if (!message) {
       if (error) error.textContent = "Write a reply before sending.";
       return;
     }
-    if (button) button.disabled = true;
+    const prior = staffReplyAttempts.get(form);
+    const attempt =
+      prior?.message === message
+        ? prior
+        : { messageId: crypto.randomUUID(), message };
+    staffReplyAttempts.set(form, attempt);
+    const owner = captureRead();
+    const threadRoute = location.hash;
+    if (error) error.textContent = "";
+    input.readOnly = true;
+    button.disabled = true;
+    button.setAttribute("aria-busy", "true");
+    button.textContent = "Sending…";
     try {
       const result = await api(
         `/api/staff-data/support/${encodeURIComponent(form.dataset.ticketId)}`,
-        { method: "POST", data: { messageId: crypto.randomUUID(), message } },
+        { method: "POST", data: attempt },
       );
-      if (!presentationCurrent() || !form.isConnected) return;
+      if (!ownsRead(owner) || !presentationCurrent() || !form.isConnected)
+        return;
+      staffReplyAttempts.delete(form);
+      input.value = "";
       await load();
+      if (!ownsRead(owner) || !presentationCurrent() || location.hash !== threadRoute)
+        return;
       notice(
         result.replayed
           ? "This reply was already saved."
           : "Reply saved to the conversation.",
       );
     } catch (failure) {
-      if (error)
+      if (error && ownsRead(owner) && form.isConnected)
         error.textContent =
           failure.code === "SUPPORT_CONVERSATION_CLOSED"
             ? "This conversation is closed."
             : failure.code === "STAFF_DATABASE_ACCESS_DENIED"
               ? "Your reply could not be saved. Please try again or contact support."
-              : failure.message;
+              : "The reply could not be confirmed. Your draft is still here. Try sending again.";
     } finally {
-      if (button?.isConnected) button.disabled = false;
+      if (form.isConnected) {
+        input.readOnly = false;
+        button.disabled = false;
+        button.removeAttribute("aria-busy");
+        button.textContent = "Send reply";
+      }
     }
   },
   true,
@@ -4991,7 +5018,8 @@ document.addEventListener("click", async (event) => {
     else if (action === "approve-document") {
       if (!state.session || state.session.actor.role === "client" || !id)
         throw Error("This review is not available for this account.");
-      const row = internalModel(state.workspace).rows.find(
+      const workspace = internalModel(state.workspace);
+      const row = workspace.rows.find(
         (item) =>
           item.documentId === id &&
           item.actions.some((review) => review.kind === "document.approve"),
@@ -5002,7 +5030,7 @@ document.addEventListener("click", async (event) => {
         );
       open(
         "Review document",
-        staffDocumentReviewContext(row, crypto.randomUUID()),
+        staffDocumentReviewContext(row, crypto.randomUUID(), workspace.practice.name),
       );
     } else if (action === "confirm-document-approval") {
       const review = b.closest("[data-review-id]"),
@@ -5031,6 +5059,10 @@ document.addEventListener("click", async (event) => {
       const approvedRoute = location.hash;
       await load();
       if (!presentationCurrent() || approvedRoute !== location.hash) return;
+      if (result.status !== "Approved") {
+        notice("The review was already recorded. Check the current document status.");
+        return;
+      }
       const next = state.workspace
         ? internalModel(state.workspace).rows.find(
             (row) =>
@@ -5040,13 +5072,27 @@ document.addEventListener("click", async (event) => {
         : null;
       const message = result.replayed
         ? "This document was already approved."
-        : "Document approved and review recorded.";
+        : "Document approved. The client can now see its approved status.";
       if (next) {
         open(
           "Review saved",
           `<p role="status">${message}</p><button type="button" class="internal-primary" data-action="approve-document" data-id="${esc(next.documentId)}">Review next document</button>`,
         );
       } else notice(message);
+    } else if (action === "clear-staff-action-filters") {
+      if (state.session?.actor.role !== "staff") return;
+      const current = internalRoute(location.hash, "staff");
+      if (current.page !== "actions") return;
+      state.internalQueueSearch = "";
+      state.internalQueuePage = 0;
+      state.internalQueueFilter = "all";
+      history.replaceState(
+        { portal: 1 },
+        "",
+        internalHash({ page: "actions", practiceId: current.practiceId }),
+      );
+      render();
+      app.querySelector("[data-internal-search]")?.focus();
     } else if (action === "internal-page") {
       state.internalQueuePage = Math.max(
         0,
@@ -5279,9 +5325,11 @@ document.addEventListener("click", async (event) => {
       if (state.session?.actor.role === "client" || !state.session)
         throw Error("Sign in as assigned staff to view this upload.");
       const row = b.closest("[data-work-id]"),
-        preview = row?.querySelector("[data-staff-document-preview]");
+        preview = row?.querySelector("[data-staff-document-preview]"),
+        error = row?.querySelector("[data-staff-review-error]");
       if (!preview)
         throw Error("This document is no longer in the current workspace.");
+      if (error) error.hidden = true;
       if (!preview.hidden) {
         preview.hidden = true;
         b.textContent = "View uploaded file";
@@ -5439,6 +5487,19 @@ document.addEventListener("click", (event) => {
     return;
   }
   if (location.hash === a.hash) return;
+  if (
+    state.session?.actor.role === "staff" &&
+    document.body.dataset.page === "dashboard" &&
+    internalRoute(a.hash, "staff").page === "documents"
+  ) {
+    state.internalQueueSearch = "";
+    state.internalQueuePage = 0;
+  }
+  if (
+    state.session?.actor.role === "staff" &&
+    a.closest(".internal-work-priorities, .internal-toolbar")
+  )
+    state.internalQueuePage = 0;
   history.pushState({ portal: 1 }, "", a.hash);
   state.notificationsOpen = false;
   dialog.close();
@@ -5645,6 +5706,25 @@ document.addEventListener("change", (event) => {
   if (form) rememberSupportRequest(form);
   rememberProviderDraft(event.target.closest?.("#client-provider-form"));
 });
+function filterStaffSupport(event) {
+  if (
+    state.session?.actor.role !== "staff" ||
+    !event.target.matches?.("[data-staff-support-search], [data-staff-support-status]") ||
+    !presentationCurrent()
+  )
+    return;
+  const search = app.querySelector("[data-staff-support-search]").value.trim().toLowerCase();
+  const status = app.querySelector("[data-staff-support-status]").value;
+  let hasMatch = false;
+  for (const row of app.querySelectorAll("#staff-support-inbox [data-support-status]")) {
+    const subject = row.querySelector("strong").textContent.toLowerCase();
+    row.hidden = !subject.includes(search) || (status !== "" && row.dataset.supportStatus !== status);
+    if (!row.hidden) hasMatch = true;
+  }
+  app.querySelector("[data-staff-support-empty]").hidden = hasMatch;
+}
+document.addEventListener("input", filterStaffSupport);
+document.addEventListener("change", filterStaffSupport);
 document.addEventListener("input", (event) => {
   const input = event.target.closest?.("[data-internal-search]");
   if (!input || state.session?.actor.role === "client") return;
@@ -5668,14 +5748,17 @@ document.addEventListener("input", (event) => {
   if (!input || state.session?.actor.role === "client") return;
   const value = input.value,
     cursor = input.selectionStart ?? value.length;
-  if (input.matches("[data-practice-search]"))
+  const practiceSearch = input.matches("[data-practice-search]");
+  if (practiceSearch) {
     state.internalPracticeSearch = value;
-  else state.internalProviderSearch = value;
-  state.internalPracticePage = 0;
-  state.internalProviderPage = 0;
+    state.internalPracticePage = 0;
+  } else {
+    state.internalProviderSearch = value;
+    state.internalProviderPage = 0;
+  }
   render();
   const next = app.querySelector(
-    input.matches("[data-practice-search]")
+    practiceSearch
       ? "[data-practice-search]"
       : "[data-provider-search]",
   );
@@ -5728,9 +5811,18 @@ document.addEventListener("change", (event) => {
 document.addEventListener("change", (event) => {
   const select = event.target.closest?.("[data-directory-page-size]");
   if (!select || state.session?.actor.role === "client") return;
-  state.internalDirectoryPageSize = select.value === "10" ? 10 : 5;
-  state.internalPracticePage = 0;
-  state.internalProviderPage = 0;
+  const pageSize = select.value === "10" ? 10 : 5;
+  if (
+    state.session?.actor.role === "staff" &&
+    select.dataset.directoryPageSize === "providers"
+  ) {
+    state.internalProviderDirectoryPageSize = pageSize;
+    state.internalProviderPage = 0;
+  } else {
+    state.internalDirectoryPageSize = pageSize;
+    state.internalPracticePage = 0;
+    if (state.session?.actor.role !== "staff") state.internalProviderPage = 0;
+  }
   render();
   app.querySelector("[data-directory-page-size]")?.focus();
 });
