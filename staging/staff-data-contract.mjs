@@ -168,6 +168,7 @@ export function buildStaffWorkspace({
     type: event.activityType || "staff.activity",
     kind: "activity",
     actorId: event.staffId || actor.id,
+    ...(event.actorName ? { actorName: event.actorName } : {}),
     occurredAt: event.occurredAt,
     recordedAt: event.occurredAt,
     staffCreditDay: "",

@@ -1055,8 +1055,10 @@ export function createLocalStaffData({ database, uploadStore }) {
             ? database.query(
                 `SELECT w.id,w.task_type,w.source_type,w.source_id,w.client_insurance_id,w.provider_id,w.status,w.priority,w.generated_reason,w.completed_at,w.updated_at,w.hard_due_date::text AS hard_due_date,
               p.full_name AS provider_name,pay.official_name AS payer_name,s.name AS state_name,ci.status AS enrollment_status,
+              assignee.full_name AS assigned_staff_name,
               d.id AS document_id,d.document_name,d.status::text AS document_status,(d.file_path IS NOT NULL) AS document_has_file
             FROM public.work_items w
+            LEFT JOIN public.profiles assignee ON assignee.id=w.assigned_staff_id AND $3='supervisor'
             LEFT JOIN public.providers p ON p.id=w.provider_id AND p.client_id=w.client_id
             LEFT JOIN public.client_insurances ci ON ci.id=w.client_insurance_id AND ci.client_id=w.client_id
             LEFT JOIN public.insurance_payers pay ON pay.id=ci.insurance_id
@@ -1071,8 +1073,9 @@ export function createLocalStaffData({ database, uploadStore }) {
           needActivity
             ? database.query(
                 `SELECT e.id,e.staff_id,e.activity_type,e.occurred_at,e.source_type,e.source_id,e.metadata,
-              p.full_name AS provider_name,pay.official_name AS payer_name
+              p.full_name AS provider_name,pay.official_name AS payer_name,recorder.full_name AS staff_name
             FROM public.staff_activity_events e
+            LEFT JOIN public.profiles recorder ON recorder.id=e.staff_id AND $3='supervisor'
             LEFT JOIN public.providers p ON p.id=e.provider_id
             LEFT JOIN public.insurance_payers pay ON pay.id=e.insurance_id
             WHERE e.client_id=$1 AND (e.staff_id=$2 OR e.verified IS TRUE OR ($3 IN ('supervisor','admin') AND EXISTS
@@ -1102,6 +1105,7 @@ export function createLocalStaffData({ database, uploadStore }) {
           clientInsuranceId: row.client_insurance_id,
           providerId: row.provider_id,
           providerName: row.provider_name,
+          ...(pageName === "reporting" && row.assigned_staff_name ? { assignedStaffName: row.assigned_staff_name } : {}),
           payerName: row.payer_name,
           stateName: row.state_name,
           enrollmentStatus: row.enrollment_status,
@@ -1123,6 +1127,7 @@ export function createLocalStaffData({ database, uploadStore }) {
         const normalizeEvents = activity.rows.map((row) => ({
           id: row.id,
           staffId: row.staff_id,
+          ...(row.staff_name ? { actorName: row.staff_name } : {}),
           activityType: row.activity_type,
           occurredAt: row.occurred_at,
           sourceId: row.source_id,
@@ -1172,6 +1177,7 @@ export function createLocalStaffData({ database, uploadStore }) {
         );
         const management = managementRole
           ? {
+              canReassignPractice: /@synthetic\.invalid$/i.test(practice.email ?? ""),
               summary: overviewResult.rows[0],
               workload: workloadResult.rows.map((row) => ({
                 ...row,
@@ -1817,7 +1823,7 @@ export function createLocalStaffData({ database, uploadStore }) {
           fail("MANAGEMENT_SCOPE_REQUIRED", 403);
         const result = await database.transaction(async (query) => {
           const practice = await query(
-            "SELECT id FROM public.profiles WHERE id=$1 AND role::text='client' FOR UPDATE",
+            "SELECT id FROM public.profiles WHERE id=$1 AND role::text='client' AND lower(email) LIKE '%@synthetic.invalid' FOR UPDATE",
             [practiceKey],
           );
           if (practice.rowCount !== 1) fail("TENANT_SCOPE_DENIED", 403);

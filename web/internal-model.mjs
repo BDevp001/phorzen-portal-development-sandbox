@@ -162,9 +162,8 @@ export function internalRoute(hash, role) {
       (segment && !Object.hasOwn(internalSegments, segment)) ||
       (status && !Object.hasOwn(internalStatuses, status)) ||
       (priority &&
-        (role !== "staff" ||
-          page !== "actions" ||
-          !Object.hasOwn(internalPriorities, priority))) ||
+        !(role === "staff" && page === "actions" && Object.hasOwn(internalPriorities, priority)) &&
+        !(role === "supervisor" && page === "dashboard" && ["pending", "due_today", "overdue"].includes(priority))) ||
       (parts[1] && !["application", "support"].includes(page))
     )
       throw Error();
@@ -189,7 +188,7 @@ export function internalHash(r) {
     ["practice", r.practiceId],
     ["segment", r.segment],
     ["status", r.status],
-    ["priority", r.page === "actions" ? r.priority : undefined],
+    ["priority", ["actions", "dashboard"].includes(r.page) ? r.priority : undefined],
     ["requirement", r.requirementId],
     ["view", r.view],
   ])
@@ -274,7 +273,7 @@ export function internalModel(w) {
       operations: {},
       counts: s.counts,
       credits: { review: 0, followup: 0, submission: 0 },
-      navigation: navigationFor(d.actor.role, w.environment?.local === true),
+      navigation: navigationFor(d.actor.role, s.management?.canReassignPractice === true),
       databaseRecords: true,
       providers: hasProviderDirectory
         ? s.providers

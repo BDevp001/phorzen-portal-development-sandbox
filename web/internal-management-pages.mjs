@@ -30,14 +30,28 @@ const value = (row, key) => {
     ? "Not recorded"
     : String(item);
 };
+const readableLabel = (row, key) =>
+  esc(value(row, key).replace(/[._-]+/g, " ").replace(/^[a-z]/, (letter) => letter.toUpperCase()));
+const readableTime = (row, key) => {
+  const timestamp = row[key];
+  const text = esc(when(timestamp));
+  return timestamp && Number.isFinite(Date.parse(timestamp))
+    ? `<time datetime="${esc(new Date(timestamp).toISOString())}">${text}</time>`
+    : text;
+};
 function managementTable(
   compact,
   title,
   rows,
   columns,
   empty = "No records are available for this section yet.",
+  staffFilter = false,
 ) {
-  return `<section class="internal-management-panel"><h2>${esc(title)}</h2><div class="internal-table-scroll"><table class="internal-table${compact ? " internal-directory-table" : ""}"><caption class="sr-only">${esc(title)}</caption><thead><tr>${columns.map(([, label]) => `<th scope="col">${esc(label)}</th>`).join("")}</tr></thead><tbody>${rows.length ? rows.map((row) => `<tr>${columns.map(([key, label], index) => `<${index === 0 ? 'th scope="row"' : "td"} data-label="${esc(label)}">${esc(value(row, key))}</${index === 0 ? "th" : "td"}>`).join("")}</tr>`).join("") : `<tr><td class="internal-empty" colspan="${columns.length}">${esc(empty)}</td></tr>`}</tbody></table></div></section>`;
+  const controls = staffFilter && rows.length ? `<div class="internal-list-tools">
+    <label>Search staff<input type="search" data-supervisor-staff-search placeholder="Staff name"></label>
+    ${columns.some(([key]) => key === "overdue") ? '<label>Sort staff<select data-supervisor-staff-sort><option value="name">Name A–Z</option><option value="overdue">Most overdue first</option></select></label>' : ""}
+  </div>` : "";
+  return `<section class="internal-management-panel"${controls ? " data-supervisor-staff-table" : ""}><h2>${esc(title)}</h2>${controls}<div class="internal-table-scroll"><table class="internal-table${compact ? " internal-directory-table" : ""}"><caption class="sr-only">${esc(title)}</caption><thead><tr>${columns.map(([, label]) => `<th scope="col">${esc(label)}</th>`).join("")}</tr></thead><tbody>${rows.length ? rows.map((row) => `<tr${controls ? ` data-staff-name="${esc(row.name)}" data-overdue="${row.overdue == null ? -1 : n(row.overdue)}"` : ""}>${columns.map(([key, label, format], index) => `<${index === 0 ? 'th scope="row"' : "td"} data-label="${esc(label)}">${format ? format(row, key) : esc(value(row, key))}</${index === 0 ? "th" : "td"}>`).join("")}</tr>`).join("") : `<tr><td class="internal-empty" colspan="${columns.length}">${esc(empty)}</td></tr>`}</tbody></table></div>${controls ? '<p class="internal-empty" data-supervisor-staff-empty role="status" hidden>No staff match your search.</p>' : ""}</section>`;
 }
 function cards(items) {
   return `<section class="internal-management-metrics" aria-label="Database summary">${items.map(([title, count, help]) => `<article class="internal-management-card"><h2>${esc(title)}</h2><strong>${esc(String(count))}</strong><p>${esc(help)}</p></article>`).join("")}</section>`;
@@ -47,12 +61,15 @@ function shell(title, description, body, note = "This section is read-only.") {
 }
 
 export function managementPage(model, route) {
-  const table = managementTable.bind(null, model.actor.role === "supervisor");
+  const supervisor = model.actor.role === "supervisor";
+  const labelFormat = supervisor ? readableLabel : undefined;
+  const dateFormat = supervisor ? readableTime : undefined;
+  const table = managementTable.bind(null, supervisor);
+  const workload = model.management?.workload ?? [];
   const sections = model.management?.sections ?? {};
   switch (route.page) {
     case "performance": {
-      const staff = sections.performance ?? [],
-        workload = model.management?.workload ?? [];
+      const staff = sections.performance ?? [];
       return shell(
         "Performance",
         "Workload and daily targets joined by staff member and task type.",
@@ -77,19 +94,25 @@ export function managementPage(model, route) {
             staff.length,
             "Staff and task capacity rows in the database",
           ],
-        ])}${table(
+        ])}${supervisor ? table("Staff workload", workload, [
+          ["name", "Staff"],
+          ["remaining", "Open work"],
+          ["overdue", "Overdue"],
+          ["done", "Completed work"],
+        ], "No staff have assigned work in this scope.", true) : ""}${table(
           "Daily work targets",
           staff,
           [
             ["name", "Staff"],
             ["task_type", "Task type"],
-            ["min_daily", "Minimum / day"],
-            ["target_daily", "Target / day"],
-            ["max_daily", "Maximum / day"],
-            ["open_today", "Open today"],
+            ["min_daily", supervisor ? "Daily minimum" : "Minimum / day"],
+            ["target_daily", supervisor ? "Daily target" : "Target / day"],
+            ["max_daily", supervisor ? "Daily maximum" : "Maximum / day"],
+            ["open_today", supervisor ? "Opened today, still open" : "Open today"],
             ["done_today", "Completed today"],
           ],
           "No capacity settings are configured yet. Counts are not used to invent capacity.",
+          supervisor,
         )}`,
         "Open and completed counts do not imply schedule utilization. Only saved capacity settings are shown as targets.",
       );
@@ -232,6 +255,7 @@ export function managementPage(model, route) {
     }
     case "staff-management": {
       const rows = sections.staff ?? [];
+      const overdueByStaff = new Map(workload.map((staff) => [staff.id, staff.overdue]));
       return shell(
         "Staff Management",
         "Staff profiles and their client-practice ownership, joined through client_staff_assignments.",
@@ -247,11 +271,12 @@ export function managementPage(model, route) {
             rows.filter((row) => n(row.practice_count) === 0).length,
             "Profiles without a practice assignment",
           ],
-        ])}${table("Staff ownership", rows, [
+        ])}${table("Staff ownership", supervisor ? rows.map((staff) => ({ ...staff, overdue: overdueByStaff.get(staff.id) })) : rows, [
           ["name", "Staff"],
           ["practice_count", "Practice count"],
           ["practices", "Assigned practices"],
-        ])}`,
+          ...(supervisor ? [["overdue", "Overdue"]] : []),
+        ], undefined, supervisor)}`,
         "Use the role-specific practice responsibility or allocation screen to change an assignment.",
       );
     }
@@ -261,21 +286,21 @@ export function managementPage(model, route) {
         "Task Controls",
         "Saved task policy and staff capacity settings. This screen is read-only.",
         `${table("Task policies", data.policies ?? [], [
-          ["task_type", "Task type"],
-          ["source_entity", "Source"],
-          ["trigger_status", "Trigger status"],
+          ["task_type", "Task type", labelFormat],
+          ["source_entity", "Source", labelFormat],
+          ["trigger_status", "Trigger status", labelFormat],
           ["priority", "Priority"],
           ["initial_delay_days", "Initial delay (days)"],
           ["repeat_interval_days", "Repeat interval (days)"],
-          ["sla_days", "SLA (days)"],
+          ["sla_days", supervisor ? "Response deadline (days)" : "SLA (days)"],
           ["working_days", "Working days"],
           ["active", "Active"],
         ])}${table("Staff daily capacity", data.capacity ?? [], [
           ["staff_name", "Staff"],
-          ["task_type", "Task type"],
-          ["min_daily", "Minimum"],
-          ["target_daily", "Target"],
-          ["max_daily", "Maximum"],
+          ["task_type", "Task type", labelFormat],
+          ["min_daily", supervisor ? "Daily minimum" : "Minimum"],
+          ["target_daily", supervisor ? "Daily target" : "Target"],
+          ["max_daily", supervisor ? "Daily maximum" : "Maximum"],
         ])}`,
         "Policy editing is not enabled in this local UI. No rules were changed.",
       );
@@ -284,20 +309,20 @@ export function managementPage(model, route) {
       const data = sections.reminders ?? {};
       return shell(
         "Reminders / Audit",
-        "Local reminder schedule history and audit metadata, with delivery details kept out of the UI.",
+        supervisor ? "Reminder schedules and recorded actions. Dates and times are shown in Asia/Karachi." : "Local reminder schedule history and audit metadata, with delivery details kept out of the UI.",
         `${table("Reminder schedule records", data.rows ?? [], [
           ["practice", "Practice"],
           ["policy", "Policy"],
-          ["target_type", "Target type"],
-          ["scheduled_for", "Scheduled for"],
+          ["target_type", "Target type", labelFormat],
+          ["scheduled_for", "Scheduled for", dateFormat],
           ["sequence_number", "Sequence"],
           ["channel", "Channel"],
           ["status", "Status"],
         ])}${table("Recent audit history", sections.audit ?? [], [
           ["actor", "Actor"],
-          ["action", "Action"],
-          ["entity_type", "Entity"],
-          ["created_at", "Recorded"],
+          ["action", "Action", labelFormat],
+          ["entity_type", "Entity", labelFormat],
+          ["created_at", "Recorded", dateFormat],
         ])}`,
         "Reminder delivery is not available from this page.",
       );

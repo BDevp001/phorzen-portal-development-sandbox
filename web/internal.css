@@ -261,6 +261,18 @@ body[data-interface="internal"] #app {
 .staff-current-practice {
   color: #254c86;
 }
+[data-supervisor-staff-table] tr[hidden] {
+  display: none;
+}
+.internal-support-inbox > li[hidden] {
+  display: none;
+}
+body[data-role="supervisor"] .internal-management-panel :is(th, td) {
+  overflow-wrap: anywhere;
+}
+body[data-role="supervisor"] .internal-management-panel time {
+  font-variant-numeric: tabular-nums;
+}
 .staff-current-practice {
   display: block;
   margin-top: 4px;
@@ -1957,6 +1969,27 @@ body[data-interface="internal"] .internal-topbar {
   color: #24465b;
   font-size: 14px;
 }
+.internal-supervisor-dashboard-work {
+  margin-block: 20px 28px;
+  overflow-wrap: anywhere;
+}
+.internal-supervisor-dashboard-work .internal-management-card {
+  display: block;
+  color: inherit;
+  text-decoration: none;
+}
+.internal-supervisor-dashboard-work .internal-management-card h3 {
+  margin: 0 0 8px;
+  font-size: 14px;
+}
+.internal-supervisor-dashboard-work .internal-management-card[aria-current="true"] {
+  outline: 2px solid #146b78;
+  outline-offset: -2px;
+}
+.internal-supervisor-dashboard-work .internal-management-card:focus-visible {
+  outline: 3px solid #315eab;
+  outline-offset: 2px;
+}
 .internal-management-card > strong {
   display: block;
   margin: 8px 0 4px;
@@ -3245,11 +3278,11 @@ body[data-interface="internal"][data-role="supervisor"] .internal-footer {
 
 @media (max-width: 640px) {
   body[data-interface="internal"][data-role="supervisor"]
-    button[data-action="staff-document-preview"] {
+    :is(.internal-toolbar nav a, .internal-practice-switch select) {
     min-height: 44px;
   }
 
-  body[data-interface="internal"][data-role="staff"]
+  body[data-interface="internal"]:is([data-role="staff"], [data-role="supervisor"])
     :is(
       .internal-sidebar nav a,
       .internal-work-table .internal-action,
@@ -3263,7 +3296,7 @@ body[data-interface="internal"][data-role="supervisor"] .internal-footer {
     min-height: 44px;
   }
 
-  body[data-interface="internal"][data-role="staff"]
+  body[data-interface="internal"]:is([data-role="staff"], [data-role="supervisor"])
     :is(
       .internal-list-tools input,
       .internal-list-tools select,
@@ -3272,11 +3305,11 @@ body[data-interface="internal"][data-role="supervisor"] .internal-footer {
     font-size: 16px;
   }
 
-  body[data-interface="internal"][data-role="staff"] .internal-file-preview {
+  body[data-interface="internal"]:is([data-role="staff"], [data-role="supervisor"]) .internal-file-preview {
     font-size: 13px;
   }
 
-  body[data-interface="internal"][data-role="staff"]
+  body[data-interface="internal"]:is([data-role="staff"], [data-role="supervisor"])
     :is(
       .internal-topbar > span:last-child,
       .internal-journey-step,
@@ -3289,16 +3322,16 @@ body[data-interface="internal"][data-role="supervisor"] .internal-footer {
     overflow-wrap: anywhere;
   }
 
-  body[data-interface="internal"][data-role="staff"]
+  body[data-interface="internal"]:is([data-role="staff"], [data-role="supervisor"])
     .internal-list-tools:has([data-internal-search]) {
     grid-template-columns: repeat(2, minmax(0, 1fr));
   }
-  body[data-interface="internal"][data-role="staff"]
+  body[data-interface="internal"]:is([data-role="staff"], [data-role="supervisor"])
     .internal-list-tools label:has([data-internal-search]) {
     grid-column: 1 / -1;
   }
 
-  body[data-interface="internal"][data-role="staff"]
+  body[data-interface="internal"]:is([data-role="staff"], [data-role="supervisor"])
     :is(.internal-work-table .internal-row-actions .internal-action,
         .internal-review-context > .internal-primary) {
     width: 100%;
@@ -3306,7 +3339,14 @@ body[data-interface="internal"][data-role="supervisor"] .internal-footer {
     white-space: normal;
   }
 
-  body[data-interface="internal"][data-role="staff"] .internal-pagination {
+  body[data-interface="internal"]:is([data-role="staff"], [data-role="supervisor"]) .internal-pagination {
     flex-wrap: wrap;
+  }
+}
+
+@media (max-width: 380px) {
+  body[data-role="supervisor"] .internal-supervisor-workload .internal-directory-table tbody tr {
+    gap: 0 8px;
+    padding-inline: 8px;
   }
 }

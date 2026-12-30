@@ -130,9 +130,12 @@ function reviewPagination(page, pageSize, total) {
 function queue(m, r, pending, list = {}) {
   const isDocumentsPage = r.page === "documents";
   const isStaffActionTracker = m.actor.role === "staff" && r.page === "actions";
+  const isSupervisorActionTracker = m.actor.role === "supervisor" && r.page === "actions";
   const selectedStatus = r.status ?? "all";
   const searchText = (list.search ?? "").trim().toLowerCase();
   const pageSize = list.pageSize === 10 ? 10 : 5;
+  const hasFilters = searchText || r.status || r.priority || r.requirementId || (r.segment && r.segment !== "overall");
+  const clearFilters = '<button type="button" class="internal-action" data-action="clear-action-filters">Clear filters</button>';
 
   // Filter only rows already authorized and loaded for this practice.
   let rows = internalRows(m, {
@@ -251,10 +254,11 @@ function queue(m, r, pending, list = {}) {
     ${isDocumentsPage ? summaries : priorities}
     ${reviewTools(r, list, selectedStatus)}
     ${r.requirementId ? `<p>Showing one exact document context. ${link("Clear document filter", r, { requirementId: undefined })}</p>` : ""}
+    ${isSupervisorActionTracker ? `<div class="internal-section-heading"><p role="status">${rows.length} matching records · ${esc(m.practice.name)}</p>${hasFilters ? clearFilters : ""}</div>` : ""}
     ${
-      isStaffActionTracker && !rows.length
-        ? searchText || r.status || r.priority || r.requirementId || (r.segment && r.segment !== "overall")
-          ? '<div class="internal-empty internal-action-empty"><p>No work matches your search and filters.</p><button type="button" class="internal-action" data-action="clear-staff-action-filters">Clear filters</button></div>'
+      (isStaffActionTracker || isSupervisorActionTracker) && !rows.length
+        ? hasFilters
+          ? `<div class="internal-empty internal-action-empty"><p>No work matches your search and filters.</p>${isStaffActionTracker ? clearFilters : ""}</div>`
           : '<p class="internal-empty">No work is recorded for this practice.</p>'
         : table(m, visibleRows, pending) + reviewPagination(page, pageSize, rows.length)
     }`;
@@ -370,7 +374,7 @@ function directoryPage(m, r, list = {}, practiceDetails = null) {
     ? (list.providerPage ?? 0)
     : (list.practicePage ?? 0);
   const pageSize =
-    (isProviderView && m.actor.role === "staff"
+    (isProviderView && ["staff", "supervisor"].includes(m.actor.role)
       ? list.providerDirectoryPageSize
       : list.directoryPageSize) === 10 ? 10 : 5;
 
@@ -461,7 +465,7 @@ function directoryPage(m, r, list = {}, practiceDetails = null) {
         <tbody>${
           visible
             .map(
-              (practice) => `<tr><th scope="row">${esc(practice.name)}${m.actor.role === "staff" && practice.id === m.practice.id ? '<small class="staff-current-practice">Current clinic</small>' : ""}</th>
+              (practice) => `<tr><th scope="row">${esc(practice.name)}${["staff", "supervisor"].includes(m.actor.role) && practice.id === m.practice.id ? '<small class="staff-current-practice">Current clinic</small>' : ""}</th>
           <td data-label="Current owner">${esc(practice.ownerName || "Unassigned")}</td>
           <td data-label="Providers">${Number.isInteger(practice.providerCount) ? practice.providerCount : "—"}</td>
           <td data-label="Payers">${Number.isInteger(practice.payerCount) ? practice.payerCount : "—"}</td>
@@ -481,7 +485,30 @@ function directoryPage(m, r, list = {}, practiceDetails = null) {
       </table></div>${directoryPagination("practice-page", currentPage, pageSize, practices.length)}
     </section>`;
 }
-function managementDashboard(m, r) {
+function supervisorDashboardWork(m, r, list, pending) {
+  const closed = ["completed", "complete", "done", "closed", "approved", "rejected", "cancelled", "canceled", "resolved"];
+  const open = m.workItems.filter((item) => item.status && !closed.includes(String(item.status).trim().toLowerCase()));
+  const today = internalWorkDay(Date.now(), m.practice.timeZone);
+  const groups = [
+    ["pending", "Pending", open],
+    ["due_today", "Due today", open.filter((item) => internalQueueTiming(item, today) === "due_today")],
+    ["overdue", "Overdue", open.filter((item) => internalQueueTiming(item, today) === "overdue")],
+  ];
+  const [selected, title, items] = groups.find(([key]) => key === r.priority) ?? groups[0];
+  const ids = new Set(items.map((item) => item.id));
+  const rows = m.rows.filter((row) => ids.has(row.id));
+  const pageSize = list.pageSize === 10 ? 10 : 5;
+  const page = Math.min(list.page ?? 0, Math.max(0, Math.ceil(rows.length / pageSize) - 1));
+  return `<section class="internal-supervisor-dashboard-work" aria-labelledby="supervisor-work-heading">
+    <h2 id="supervisor-work-heading">Work for ${esc(m.practice.name)}</h2>
+    <div class="internal-management-metrics" aria-label="Current clinic work filters">
+      ${groups.map(([key, label, records]) => `<a class="internal-management-card" data-supervisor-work-filter href="${esc(href(r, { priority: key }))}"${key === selected ? ' aria-current="true"' : ""}><h3>${label}</h3><strong>${records.length}</strong></a>`).join("")}
+    </div>
+    <div class="internal-section-heading"><h3>${title} work</h3><span>${rows.length} matching records</span></div>
+    ${rows.length ? table(m, rows.slice(page * pageSize, (page + 1) * pageSize), pending) + (rows.length > pageSize ? reviewPagination(page, pageSize, rows.length) : "") : '<p class="internal-empty">No matching work for this clinic.</p>'}
+  </section>`;
+}
+function managementDashboard(m, r, pending, list) {
   const values = m.management?.summary ?? {},
     workload = m.management?.workload ?? [];
   const n = (key) => Number(values[key]) || 0,
@@ -533,6 +560,8 @@ function managementDashboard(m, r) {
         <p class="internal-intro">Live operational counts across ${m.choices.length} practices.</p>
       </div>
     </div>
+    ${m.actor.role === "supervisor" ? supervisorDashboardWork(m, r, list, pending) : ""}
+    ${m.actor.role === "supervisor" ? "<h2>Across managed clinics</h2>" : ""}
     <section class="internal-management-metrics" aria-label="Management operations summary">
       ${metricCards}
     </section>
@@ -615,6 +644,8 @@ function reporting(m, list = {}) {
   }
 
   const isStaff = m.actor.role === "staff";
+  const isSupervisor = m.actor.role === "supervisor";
+  const showRecordDate = isStaff || isSupervisor;
   // Keep work status rows distinct from recorded activity events.
   const rows = [
     ...m.workItems.map((item) => ({
@@ -631,6 +662,7 @@ function reporting(m, list = {}) {
       dateLabel: item.completedAt ? "Completed" : "Updated",
       provider: item.providerName,
       payer: item.payerName,
+      staff: item.assignedStaffName,
     })),
     ...m.ledger.map((event) => ({
       id: event.id,
@@ -642,12 +674,13 @@ function reporting(m, list = {}) {
       dateLabel: "Occurred",
       provider: event.provider,
       payer: event.payer,
+      staff: event.actorName,
     })),
   ].sort((a, b) => (b.at ?? "").localeCompare(a.at ?? ""));
   const filter = list.reportingFilter ?? "all";
   const query = (list.reportingSearch ?? "").trim().toLowerCase();
   const recordType = (row) =>
-    isStaff
+    showRecordDate
       ? row.type.replace(/[._-]+/g, " ").replace(/^[a-z]/, (letter) => letter.toUpperCase())
       : row.type;
   let visibleRows = rows.filter((row) => {
@@ -661,7 +694,7 @@ function reporting(m, list = {}) {
   });
   if (query)
     visibleRows = visibleRows.filter((row) =>
-      [row.type, recordType(row), row.summary, row.status, row.provider, row.payer]
+      [row.type, recordType(row), row.summary, row.status, row.provider, row.payer, isSupervisor ? row.staff : ""]
         .join(" ")
         .toLowerCase()
         .includes(query),
@@ -684,16 +717,17 @@ function reporting(m, list = {}) {
       ${summaryButton("Activity events", m.ledger.length, "activity")}
     </div>
     <section id="reporting-records" class="internal-directory-list">
-      <div class="internal-section-heading"><h2>${isStaff ? `Records for ${esc(m.practice.name)}` : "Practice records"}</h2></div>
+      <div class="internal-section-heading"><h2>${showRecordDate ? `Records for ${esc(m.practice.name)}` : "Practice records"}</h2>${isSupervisor ? `<span role="status">${visibleRows.length} matching records</span>` : ""}</div>
       <div class="internal-list-tools">
         <label>Search records<input type="search" data-reporting-search
-          placeholder="Search type, details, provider, or payer" value="${esc(list.reportingSearch ?? "")}"></label>
+          placeholder="${isSupervisor ? "Search staff, action, provider, or payer" : "Search type, details, provider, or payer"}" value="${esc(list.reportingSearch ?? "")}"></label>
         <label>Record type<select data-reporting-filter>
           <option value="all" ${filter === "all" ? "selected" : ""}>All records</option>
           <option value="work" ${filter === "work" ? "selected" : ""}>Work items</option>
           <option value="completed" ${filter === "completed" ? "selected" : ""}>Completed work</option>
           <option value="activity" ${filter === "activity" ? "selected" : ""}>Activity events</option>
         </select></label>
+        ${isSupervisor && (query || filter !== "all") ? '<button type="button" class="internal-action" data-action="clear-supervisor-reporting-filters">Clear filters</button>' : ""}
         <label>Per page<select data-reporting-page-size>
           <option value="5" ${pageSize === 5 ? "selected" : ""}>5 records</option>
           <option value="10" ${pageSize === 10 ? "selected" : ""}>10 records</option>
@@ -701,7 +735,7 @@ function reporting(m, list = {}) {
       </div>
       <div class="internal-table-scroll"><table class="internal-table internal-reporting-table">
         <caption class="sr-only">Clinic work items and recorded activity</caption>
-        <thead><tr><th>Record</th><th>Type</th><th>Status</th><th>Provider / payer</th><th>${isStaff ? "Date" : "Updated"}</th></tr></thead>
+        <thead><tr><th>Record</th><th>Type</th><th>Status</th>${isSupervisor ? "<th>Staff</th>" : ""}<th>Provider / payer</th><th>${showRecordDate ? "Date" : "Updated"}</th></tr></thead>
         <tbody>${
           pageRows
             .map(
@@ -709,12 +743,13 @@ function reporting(m, list = {}) {
                 row,
               ) => `<tr><th scope="row" data-label="Record">${esc(row.summary)}</th>
           <td data-label="Type">${esc(recordType(row))}<small>${row.kind === "work" ? "Work item" : "Activity event"}</small></td>
-          <td data-label="Status">${esc(row.status || "Not recorded")}</td>
+          <td data-label="Status">${isSupervisor ? `<span class="internal-state" data-state="${row.kind === "activity" || String(row.status).toLowerCase() === "completed" ? "completed" : "waiting"}">${esc(row.status || "Not recorded")}</span>` : esc(row.status || "Not recorded")}</td>
+          ${isSupervisor ? `<td data-label="Staff">${esc(row.staff || "Not recorded")}<small>${row.kind === "work" ? "Assigned to" : "Recorded by"}</small></td>` : ""}
           <td data-label="Provider / payer">${esc([row.provider, row.payer].filter(Boolean).join(" · ") || "Practice-wide")}</td>
-          <td data-label="${isStaff ? "Date" : "Updated"}">${row.at ? `<time datetime="${esc(row.at)}">${esc(date(row.at))}</time>` : "Not recorded"}${isStaff && row.at ? `<small>${row.dateLabel}</small>` : ""}</td></tr>`,
+          <td data-label="${showRecordDate ? "Date" : "Updated"}">${row.at ? `<time datetime="${esc(row.at)}">${esc(date(row.at))}</time>` : "Not recorded"}${showRecordDate && row.at ? `<small>${row.dateLabel}</small>` : ""}</td></tr>`,
             )
             .join("") ||
-          '<tr><td colspan="5" class="internal-empty">No records match your search and filter.</td></tr>'
+          `<tr><td colspan="${isSupervisor ? 6 : 5}" class="internal-empty">No records match your search and filter.</td></tr>`
         }</tbody>
       </table></div>
       <nav class="internal-pagination" aria-label="Reporting pages">
@@ -739,7 +774,7 @@ function support(m, r, pending) {
         </a></li>`;
       })
       .join("");
-    const filters = m.actor.role === "staff" && threads
+    const filters = ["staff", "supervisor"].includes(m.actor.role) && threads
       ? `<div class="internal-list-tools">
           <label>Search by subject<input type="search" data-staff-support-search aria-controls="staff-support-inbox"></label>
           <label>Status<select data-staff-support-status aria-controls="staff-support-inbox"><option value="">All statuses</option>${[...new Set(m.threads.map((thread) => thread.status))].sort().map((status) => `<option value="${esc(status)}">${esc(status)}</option>`).join("")}</select></label>
@@ -867,13 +902,14 @@ function internalSidebar(m, r) {
 }
 
 function internalPracticeContext(m) {
+  const showCurrentClinic = ["staff", "supervisor"].includes(m.actor.role);
   if (m.choices.length < 2)
-    return m.actor.role === "staff"
+    return showCurrentClinic
       ? `<p class="staff-practice-context">Current clinic <strong>${esc(m.practice.name)}</strong></p>`
       : "";
   return `
     <label class="internal-practice-switch">
-      <span>${m.actor.role === "staff" ? "Current clinic" : "Clinic context"}</span>
+      <span>${showCurrentClinic ? "Current clinic" : "Clinic context"}</span>
       <select data-practice-context aria-label="Choose clinic">
         ${m.choices
           .map(
@@ -931,7 +967,7 @@ export function renderInternalWorkspace({
   if (r.page === "dashboard")
     content =
       m.management && ["supervisor", "admin"].includes(m.actor.role)
-        ? managementDashboard(m, r)
+        ? managementDashboard(m, r, pending, list)
         : dashboard(m, r, pending, list);
   else if (
     ["actions", "documents", "submissions", "followups"].includes(r.page)
@@ -987,7 +1023,7 @@ export function renderInternalWorkspace({
         <main id="main" tabindex="-1">
           ${error ? `<p class="integration-error" role="alert">${esc(error)}</p>` : ""}
           ${pendingPanel(m, r, pending, recoveryHTML)}
-          ${isAggregateManagementDashboard(m, r) ? "" : internalPracticeContext(m)}
+          ${isAggregateManagementDashboard(m, r) && m.actor.role !== "supervisor" ? "" : internalPracticeContext(m)}
           ${content}
           ${internalFooter(m.actor.role)}
         </main>

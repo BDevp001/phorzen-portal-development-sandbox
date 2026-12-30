@@ -5079,9 +5079,10 @@ document.addEventListener("click", async (event) => {
           `<p role="status">${message}</p><button type="button" class="internal-primary" data-action="approve-document" data-id="${esc(next.documentId)}">Review next document</button>`,
         );
       } else notice(message);
-    } else if (action === "clear-staff-action-filters") {
-      if (state.session?.actor.role !== "staff") return;
-      const current = internalRoute(location.hash, "staff");
+    } else if (action === "clear-action-filters") {
+      const role = state.session?.actor.role;
+      if (!["staff", "supervisor"].includes(role)) return;
+      const current = internalRoute(location.hash, role);
       if (current.page !== "actions") return;
       state.internalQueueSearch = "";
       state.internalQueuePage = 0;
@@ -5117,6 +5118,13 @@ document.addEventListener("click", async (event) => {
         state.internalReportingPage + (id === "next" ? 1 : -1),
       );
       render();
+    } else if (action === "clear-supervisor-reporting-filters") {
+      if (state.session?.actor.role !== "supervisor") return;
+      state.internalReportingFilter = "all";
+      state.internalReportingSearch = "";
+      state.internalReportingPage = 0;
+      render();
+      app.querySelector("[data-reporting-search]")?.focus();
     } else if (action === "reporting-filter") {
       state.internalReportingFilter = id;
       state.internalReportingPage = 0;
@@ -5399,6 +5407,11 @@ document.addEventListener("click", async (event) => {
       app.innerHTML = "";
       await api("/api/auth/sign-out", { method: "POST", data: {} });
     } else if (action === "reassign") {
+      if (
+        state.session?.actor.role === "supervisor" &&
+        !internalModel(state.workspace).navigation.some((item) => item.page === "configuration")
+      )
+        throw Error("Practice responsibility is unavailable for this clinic.");
       if (state.pending) {
         notice("Check the retained action before reassigning responsibility.");
         return;
@@ -5488,6 +5501,11 @@ document.addEventListener("click", (event) => {
   }
   if (location.hash === a.hash) return;
   if (
+    state.session?.actor.role === "supervisor" &&
+    a.matches("[data-supervisor-work-filter]")
+  )
+    state.internalQueuePage = 0;
+  if (
     state.session?.actor.role === "staff" &&
     document.body.dataset.page === "dashboard" &&
     internalRoute(a.hash, "staff").page === "documents"
@@ -5563,8 +5581,11 @@ document.addEventListener("change", (event) => {
     const practices = state.workspace?.authorizedPracticeChoices ?? [];
     if (!practices.some((practice) => practice.id === practiceSelect.value))
       return;
-    const openDetails = route.page === "practices";
+    const openDetails =
+      route.page === "practices" && state.session?.actor.role === "admin";
     if (route.practiceId === practiceSelect.value && !openDetails) return;
+    if (state.session?.actor.role === "supervisor" && route.page === "dashboard")
+      state.internalQueuePage = 0;
     history.pushState(
       { portal: 1 },
       "",
@@ -5706,9 +5727,9 @@ document.addEventListener("change", (event) => {
   if (form) rememberSupportRequest(form);
   rememberProviderDraft(event.target.closest?.("#client-provider-form"));
 });
-function filterStaffSupport(event) {
+function filterInternalSupport(event) {
   if (
-    state.session?.actor.role !== "staff" ||
+    !["staff", "supervisor"].includes(state.session?.actor.role) ||
     !event.target.matches?.("[data-staff-support-search], [data-staff-support-status]") ||
     !presentationCurrent()
   )
@@ -5723,8 +5744,31 @@ function filterStaffSupport(event) {
   }
   app.querySelector("[data-staff-support-empty]").hidden = hasMatch;
 }
-document.addEventListener("input", filterStaffSupport);
-document.addEventListener("change", filterStaffSupport);
+document.addEventListener("input", filterInternalSupport);
+document.addEventListener("change", filterInternalSupport);
+function updateSupervisorStaffTable(event) {
+  if (
+    state.session?.actor.role !== "supervisor" ||
+    !event.target.matches?.("[data-supervisor-staff-search], [data-supervisor-staff-sort]") ||
+    !presentationCurrent()
+  )
+    return;
+  const panel = event.target.closest("[data-supervisor-staff-table]");
+  const body = panel.querySelector("tbody");
+  const search = panel.querySelector("[data-supervisor-staff-search]").value.trim().toLowerCase();
+  const sortByOverdue = panel.querySelector("[data-supervisor-staff-sort]")?.value === "overdue";
+  const rows = [...body.querySelectorAll("[data-staff-name]")];
+  rows.sort((a, b) =>
+    (sortByOverdue ? Number(b.dataset.overdue) - Number(a.dataset.overdue) : 0) ||
+    a.dataset.staffName.localeCompare(b.dataset.staffName),
+  );
+  for (const row of rows)
+    row.hidden = !row.dataset.staffName.toLowerCase().includes(search);
+  body.append(...rows);
+  panel.querySelector("[data-supervisor-staff-empty]").hidden = rows.some((row) => !row.hidden);
+}
+document.addEventListener("input", updateSupervisorStaffTable);
+document.addEventListener("change", updateSupervisorStaffTable);
 document.addEventListener("input", (event) => {
   const input = event.target.closest?.("[data-internal-search]");
   if (!input || state.session?.actor.role === "client") return;
@@ -5812,16 +5856,14 @@ document.addEventListener("change", (event) => {
   const select = event.target.closest?.("[data-directory-page-size]");
   if (!select || state.session?.actor.role === "client") return;
   const pageSize = select.value === "10" ? 10 : 5;
-  if (
-    state.session?.actor.role === "staff" &&
-    select.dataset.directoryPageSize === "providers"
-  ) {
+  const individualSize = ["staff", "supervisor"].includes(state.session?.actor.role);
+  if (individualSize && select.dataset.directoryPageSize === "providers") {
     state.internalProviderDirectoryPageSize = pageSize;
     state.internalProviderPage = 0;
   } else {
     state.internalDirectoryPageSize = pageSize;
     state.internalPracticePage = 0;
-    if (state.session?.actor.role !== "staff") state.internalProviderPage = 0;
+    if (!individualSize) state.internalProviderPage = 0;
   }
   render();
   app.querySelector("[data-directory-page-size]")?.focus();
