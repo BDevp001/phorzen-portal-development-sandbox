@@ -227,6 +227,23 @@ export function createHandler({
       const staffDocument = url.pathname.match(
         /^\/api\/staff-data\/documents\/([0-9a-f-]{36})$/i,
       );
+      const staffDocumentRequest = url.pathname.match(
+        /^\/api\/staff-data\/documents\/([0-9a-f-]{36})\/request$/i,
+      );
+      if (request.method === "POST" && staffDocumentRequest) {
+        const ctx = { token: accessToken(request), signal: request.signal };
+        if (
+          typeof staffData?.requestDocument !== "function" ||
+          !(await staffData.handles(principal, ctx))
+        )
+          throw new AdapterError("STAFF_SCOPE_REQUIRED", 403);
+        return json(200, {
+          ok: true,
+          ...(await staffData.requestDocument(
+            principal, staffDocumentRequest[1], await body(request), ctx,
+          )),
+        });
+      }
       if (request.method === "POST" && staffDocument) {
         const ctx = { token: accessToken(request), signal: request.signal };
         if (

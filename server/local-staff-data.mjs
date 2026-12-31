@@ -572,6 +572,42 @@ export function createLocalStaffData({ database, uploadStore }) {
         );
       }
     },
+    async requestDocument(principal, documentId, { practiceId } = {}) {
+      if (!uuid(documentId) || !uuid(practiceId))
+        fail("LOCAL_INPUT_INVALID", 400);
+      await principal.revalidateSession();
+      const actor = await actorFor(principal);
+      try {
+        return await database.transaction(async (query) => {
+          const { rows: [document] } = await query(
+            `SELECT d.document_name,d.status::text AS status,d.is_required,d.file_path
+            FROM public.documents d JOIN public.profiles c ON c.id=d.client_id
+            WHERE d.id=$1 AND d.client_id=$2 AND c.role::text='client'
+              AND lower(c.email) LIKE '%@synthetic.invalid'
+              AND ($3='admin' OR EXISTS (SELECT 1 FROM public.client_staff_assignments a
+                WHERE a.client_id=d.client_id AND a.staff_id=$4))
+            FOR UPDATE OF d`,
+            [documentId, practiceId, actor.role, actor.id],
+          );
+          if (!document) fail("STAFF_DOCUMENT_NOT_FOUND", 404);
+          if (document.status !== "Action Required" || !document.is_required || document.file_path !== null)
+            fail("STAFF_DOCUMENT_NOT_REQUESTABLE", 409);
+          const link = `#/client/documents?document=${documentId}`;
+          const saved = await query(
+            `INSERT INTO public.notifications(user_id,type,title,message,link,read)
+            SELECT $1,'document_request','Document requested',$3,$2,false
+            WHERE NOT EXISTS (SELECT 1 FROM public.notifications
+              WHERE user_id=$1 AND type='document_request' AND link=$2)`,
+            [practiceId, link, `Please upload ${document.document_name} in Documents.`],
+          );
+          await principal.revalidateSession();
+          return { practiceId, documentId, replayed: saved.rowCount === 0 };
+        });
+      } catch (error) {
+        if (error instanceof AdapterError) throw error;
+        fail(error?.code === "42501" ? "STAFF_DATABASE_ACCESS_DENIED" : "STAFF_DATA_UNAVAILABLE", error?.code === "42501" ? 403 : 503);
+      }
+    },
     async reviewDocument(principal, value, input) {
       if (
         !identityFor(principal) ||
@@ -1056,7 +1092,7 @@ export function createLocalStaffData({ database, uploadStore }) {
                 `SELECT w.id,w.task_type,w.source_type,w.source_id,w.client_insurance_id,w.provider_id,w.status,w.priority,w.generated_reason,w.completed_at,w.updated_at,w.hard_due_date::text AS hard_due_date,
               p.full_name AS provider_name,pay.official_name AS payer_name,s.name AS state_name,ci.status AS enrollment_status,
               assignee.full_name AS assigned_staff_name,
-              d.id AS document_id,d.document_name,d.status::text AS document_status,(d.file_path IS NOT NULL) AS document_has_file
+              d.id AS document_id,d.document_name,d.status::text AS document_status,(d.file_path IS NOT NULL) AS document_has_file,d.is_required AS document_required
             FROM public.work_items w
             LEFT JOIN public.profiles assignee ON assignee.id=w.assigned_staff_id AND $3='supervisor'
             LEFT JOIN public.providers p ON p.id=w.provider_id AND p.client_id=w.client_id
@@ -1119,6 +1155,7 @@ export function createLocalStaffData({ database, uploadStore }) {
           documentName: row.document_name,
           documentStatus: row.document_status,
           documentHasFile: row.document_has_file === true,
+          documentRequired: row.document_required === true,
           blocker:
             row.document_status === "Action Required"
               ? "Required synthetic document is still missing"

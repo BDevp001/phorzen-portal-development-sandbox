@@ -53,8 +53,10 @@ const summaryLink = (
   cls = "internal-summary-link",
 ) =>
   `<a class="${cls}" href="${esc(href(r, updates))}"><span>${esc(title)}</span><strong>${count}</strong>${cls.includes("dashboard") ? "<small>Open document approval</small>" : ""}</a>`;
-const act = (action, disabled = false) =>
-  `<button type="button" class="internal-action" data-action="action" data-id="${esc(action.id)}" ${disabled ? "disabled" : ""}>${esc(action.label.replace(/synthetic /g, ""))}</button>`;
+const act = (action, disabled = false) => {
+  const request = action.kind === "staff.document.request";
+  return `<button type="button" class="internal-action" data-action="${request ? "request-staff-document" : "action"}" data-id="${esc(request ? action.documentId : action.id)}" ${disabled ? "disabled" : ""}>${esc(action.label.replace(/synthetic /g, ""))}</button>`;
+};
 const versionLink = (v) =>
   v
     ? `<button type="button" class="internal-link" data-action="download" data-id="${esc(v.id)}">View version ${v.number}</button>`
@@ -924,7 +926,7 @@ function internalPracticeContext(m, r) {
     </label>`;
   return adminTracker
     ? `<section class="internal-admin-action-scope" aria-label="Action Tracker clinic scope">${picker}
-      <p>Requests from this list go to the selected clinic. ${link("View all clinics in this workspace", { page: "practices", practiceId: r.practiceId })}</p>
+      <p>${m.databaseRecords ? "Requests from this list go to the selected clinic." : "This tracker uses sample clinics. Sample requests appear only in the sample client workspace."} ${link("View all clinics in this workspace", { page: "practices", practiceId: r.practiceId })}</p>
     </section>`
     : picker;
 }

@@ -4,6 +4,8 @@
 
 For notification read actions, run `local-notification-write-policy.sql` in pgAdmin as `postgres` on `phorzen_portal_local`. It scopes updates to the signed-in synthetic client's own notification rows. The existing Clinic 1 seed already contains three notification rows, so no additional seed is needed.
 
+For staff document requests, run `local-document-request-policy.sql` as `postgres` on `phorzen_portal_local`. This lets the local adapter notify a synthetic clinic about an existing required document that is waiting for upload.
+
 The existing schema has no payments table or payer-contacts table. This seed does not invent those tables or payment rows; synthetic representative details are recorded in the existing `payer_followups` table.
 
 ## Before running

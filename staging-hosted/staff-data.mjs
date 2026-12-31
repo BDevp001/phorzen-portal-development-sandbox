@@ -156,6 +156,8 @@ export function createSupabaseStaffData({
         fail(detail.includes("PROVIDER_NOT_FOUND") ? "PROVIDER_NOT_FOUND" : "STAFF_DOCUMENT_NOT_FOUND", 404);
       if (detail.includes("STAFF_DOCUMENT_NOT_REVIEWABLE"))
         fail("STAFF_DOCUMENT_NOT_REVIEWABLE", 409);
+      if (detail.includes("STAFF_DOCUMENT_NOT_REQUESTABLE"))
+        fail("STAFF_DOCUMENT_NOT_REQUESTABLE", 409);
       if (detail.includes("TENANT_SCOPE_DENIED"))
         fail("TENANT_SCOPE_DENIED", 403);
       if (detail.includes("STAFF_SCOPE_REQUIRED") || detail.includes("ADMIN_SCOPE_REQUIRED"))
@@ -319,6 +321,19 @@ export function createSupabaseStaffData({
         fail("STAFF_DOCUMENT_UNAVAILABLE");
       await principal.revalidateSession();
       return { name: row.document_name, content };
+    },
+    async requestDocument(principal, documentId, { practiceId } = {}, { token, signal } = {}) {
+      if (!uuid(documentId) || !uuid(practiceId))
+        fail("LOCAL_INPUT_INVALID", 400);
+      await principal.revalidateSession();
+      const result = await rpc("portal_staff_request_document", {
+        p_document_id: documentId,
+        p_practice_id: practiceId,
+      }, { token, signal });
+      if (result?.documentId !== documentId || result.practiceId !== practiceId || typeof result.replayed !== "boolean")
+        fail("STAFF_DATA_RESPONSE_INVALID");
+      await principal.revalidateSession();
+      return result;
     },
     async reviewDocument(principal, value, input, { token, signal } = {}) {
       await principal.revalidateSession();
@@ -757,7 +772,7 @@ export function createSupabaseStaffData({
           documentIds.length
             ? rows(
                 "documents",
-                "id,document_name,status,file_path",
+                "id,document_name,status,file_path,is_required",
                 { id: inFilter(documentIds), client_id: `eq.${target}` },
                 { token, signal },
               )
@@ -829,6 +844,7 @@ export function createSupabaseStaffData({
           documentName: document?.document_name,
           documentStatus: document?.status,
           documentHasFile: !!document?.file_path,
+          documentRequired: document?.is_required === true,
           blocker:
             document?.status === "Action Required"
               ? "Required document is still missing"

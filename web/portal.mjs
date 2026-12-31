@@ -5132,7 +5132,35 @@ document.addEventListener("click", async (event) => {
           : "Practice and all linked data were deleted.",
       );
     } else if (action === "reload") await load();
-    else if (action === "approve-document") {
+    else if (action === "request-staff-document" || action === "confirm-staff-document-request") {
+      if (!state.workspace || !state.session || state.session.actor.role === "client")
+        return;
+      const workspace = internalModel(state.workspace);
+      const row = workspace.rows.find((item) =>
+        item.documentId === id && item.actions.some((entry) => entry.kind === "staff.document.request"),
+      );
+      if (!row) throw Error("Refresh the tracker and check this document’s current status.");
+      if (action === "request-staff-document") {
+        open(
+          "Request document",
+          `<p class="c6-sheet-context"><strong>${esc(workspace.practice.name)}</strong> · ${esc(row.title)}</p><p>Send this clinic an in-app notification to upload the document.</p><p data-document-request-error role="alert"></p><button type="button" class="c6-primary" data-action="confirm-staff-document-request" data-id="${esc(id)}" data-practice-id="${esc(workspace.practice.id)}">Send request</button>`,
+        );
+        return;
+      }
+      if (b.disabled || b.dataset.practiceId !== workspace.practice.id) return;
+      const error = dialog.querySelector("[data-document-request-error]");
+      if (error) error.textContent = "";
+      b.disabled = true;
+      b.setAttribute("aria-busy", "true");
+      b.textContent = "Sending…";
+      const result = await api(
+        `/api/staff-data/documents/${encodeURIComponent(id)}/request`,
+        { method: "POST", data: { practiceId: workspace.practice.id } },
+      );
+      if (!owns() || !b.isConnected) return;
+      dialog.close();
+      notice(result.replayed ? "This clinic was already notified about this document." : "Document request sent to the clinic.");
+    } else if (action === "approve-document") {
       if (!state.session || state.session.actor.role === "client" || !id)
         throw Error("This review is not available for this account.");
       const workspace = internalModel(state.workspace);
@@ -5555,6 +5583,16 @@ document.addEventListener("click", async (event) => {
       b.removeAttribute("aria-busy");
       b.disabled = false;
       b.innerHTML = buttonMarkup;
+    }
+    if (action === "confirm-staff-document-request" && b.isConnected) {
+      const error = dialog.querySelector("[data-document-request-error]");
+      if (error) {
+        error.textContent =
+          e.code === "STAFF_DOCUMENT_NOT_REQUESTABLE" || e.code === "STAFF_DOCUMENT_NOT_FOUND"
+            ? "This document is no longer available to request. Refresh and check its status."
+            : "The request could not be sent. Try again or contact your administrator.";
+        return;
+      }
     }
     const reviewError = b
       .closest("[data-review-id]")

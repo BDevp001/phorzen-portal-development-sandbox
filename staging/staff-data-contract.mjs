@@ -1,6 +1,27 @@
 const completed = new Set(["completed", "complete", "done", "closed"]);
 const waiting = new Set(["waiting", "blocked", "pending", "on_hold"]);
 
+function documentActions(id, status, hasFile, required) {
+  if (!id) return [];
+  if (hasFile && status === "Verification Pending") {
+    return [{
+      id: `review-document:${id}`,
+      label: "Approve document",
+      kind: "document.approve",
+      documentId: id,
+    }];
+  }
+  if (!hasFile && required === true && status === "Action Required") {
+    return [{
+      id: `request-document:${id}`,
+      label: "Request this document",
+      kind: "staff.document.request",
+      documentId: id,
+    }];
+  }
+  return [];
+}
+
 const groupFor = (status) =>
   completed.has(String(status).toLowerCase())
     ? "completed"
@@ -93,20 +114,9 @@ export function buildStaffWorkspace({
             completedBy: actor.id,
           }
         : {}),
-      actions:
-        isDocument &&
-        item.documentId &&
-        item.documentHasFile === true &&
-        item.documentStatus === "Verification Pending"
-          ? [
-              {
-                id: `review-document:${item.documentId}`,
-                label: "Approve document",
-                kind: "document.approve",
-                documentId: item.documentId,
-              },
-            ]
-          : [],
+      actions: isDocument
+        ? documentActions(item.documentId, item.documentStatus, item.documentHasFile === true, item.documentRequired)
+        : [],
       blockers: item.blocker ? [item.blocker] : [],
       ...(isDocument && item.documentStatus
         ? { documentStatus: item.documentStatus }
@@ -146,17 +156,7 @@ export function buildStaffWorkspace({
             },
           ]
         : [],
-      actions:
-        document.hasFile === true && status === "Verification Pending"
-          ? [
-              {
-                id: `review-document:${document.id}`,
-                label: "Approve document",
-                kind: "document.approve",
-                documentId: document.id,
-              },
-            ]
-          : [],
+      actions: documentActions(document.id, status, document.hasFile === true, document.is_required),
       blockers:
         status === "Action Required"
           ? ["Waiting for the clinic to upload this required file"]
