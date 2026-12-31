@@ -910,6 +910,10 @@ function cards(m) {
       : '<p class="portal-search-empty">No providers have been added yet.</p>')
   }</div>${pageControls("client-provider-page", "Provider", state.providerPage, allProviders.length)}</section><section id="payer-list" class="r8-payers r15-material-section"><div class="r15-material-backdrop r15-material-fins" aria-hidden="true"></div><div class="c6-section-heading"><h2>Payer enrollments</h2><span>${payerCount}</span></div>${searchInput("payers", "Search payer enrollments", "Search by payer, provider, or state", state.payerSearch)}${applications.length ? applicationRows(applications, undefined, m) : state.payerSearch.trim() ? '<p class=\"portal-search-empty\">No payer enrollments match your search.</p>' : "<p>No payer enrollments are available.</p>"}${applications.length ? pageControls("client-payer-page", "Payer enrollment", state.payerPage, allApplications.length) : ""}</section>`;
 }
+function portalResponseNeeded(request) {
+  const status = String(request.status ?? "").trim().toLowerCase().replaceAll("_", " ");
+  return !request.resolvedAt && ["pending", "action required", "requested"].includes(status);
+}
 function homeActionItems(m, pendingCodeRequests) {
   const items = [];
   const documentsNeeded =
@@ -932,14 +936,8 @@ function homeActionItems(m, pendingCodeRequests) {
   }
 
   for (const request of m.portalCredentials ?? []) {
-    if (
-      request.hasResponse ||
-      !["pending", "action required", "requested"].includes(
-        String(request.status ?? "").toLowerCase(),
-      )
-    )
-      continue;
-    const title = "Provide " + esc(request.fieldName);
+    if (!portalResponseNeeded(request)) continue;
+    const title = (request.hasResponse ? "Update " : "Provide ") + esc(request.fieldName);
     items.push(
       request.providerId
         ? link(
@@ -958,8 +956,7 @@ function homeActionItems(m, pendingCodeRequests) {
   }
 
   for (const request of pendingCodeRequests) {
-    if (request.codeSubmittedAt) continue;
-    const title = `Provide verification code for ${esc(request.portal)}`;
+    const title = `${request.codeSubmittedAt ? "Provide a new verification code" : "Provide verification code"} for ${esc(request.portal)}`;
     items.push(
       request.providerId
         ? link(
@@ -1040,13 +1037,7 @@ function home(m) {
       : m.requirements.some((r) => documentRequestState(m, r).pending)
         ? "Your document is received and awaiting review."
         : "Recorded payer updates will appear here.";
-  const pendingCodeRequests = (m.codeRequests ?? []).filter(
-    (request) =>
-      !request.resolvedAt &&
-      !["completed", "cancelled", "rejected", "resolved"].includes(
-        String(request.status ?? "").toLowerCase(),
-      ),
-  );
+  const pendingCodeRequests = (m.codeRequests ?? []).filter(portalResponseNeeded);
   const practiceCredentialRequests = (m.portalCredentials ?? []).filter(
     (request) => !request.providerId,
   );
@@ -4510,8 +4501,13 @@ document.addEventListener("submit", async (event) => {
     const button = form.querySelector('button[type="submit"]'),
       feedback = form.querySelector(".internal-request-feedback"),
       session = state.session,
+      requestOwner = captureRead(),
       values = Object.fromEntries(new FormData(form)),
-      isCredential = form.id === "admin-portal-credential-request";
+      isCredential = form.id === "admin-portal-credential-request",
+      clinic = form.elements.namedItem("clientId").selectedOptions[0]?.textContent,
+      provider = values.providerId
+        ? form.elements.namedItem("providerId").selectedOptions[0]?.textContent
+        : "";
     button.disabled = true;
     button.setAttribute("aria-busy", "true");
     button.textContent = "Saving request…";
@@ -4530,11 +4526,8 @@ document.addEventListener("submit", async (event) => {
         throw Error("The request could not be confirmed as saved.");
       form.reset();
       await load();
-      notice(
-        isCredential
-          ? "Credential request sent to the client."
-          : "Verification code request sent to the client.",
-      );
+      if (ownsRead(requestOwner) && presentationCurrent())
+        notice(`${isCredential ? "Credential" : "Verification code"} request saved for ${[clinic, provider].filter(Boolean).join(" · ")}.`);
     } catch (error) {
       if (state.session === session && feedback?.isConnected)
         feedback.textContent = error.message;
