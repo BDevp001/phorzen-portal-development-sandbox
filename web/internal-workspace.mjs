@@ -902,15 +902,17 @@ function internalSidebar(m, r) {
     </aside>`;
 }
 
-function internalPracticeContext(m) {
+function internalPracticeContext(m, r) {
+  const adminTracker = m.actor.role === "admin" && r.page === "actions";
   const showCurrentClinic = ["staff", "supervisor"].includes(m.actor.role);
-  if (m.choices.length < 2)
-    return showCurrentClinic
-      ? `<p class="staff-practice-context">Current clinic <strong>${esc(m.practice.name)}</strong></p>`
-      : "";
-  return `
+  const clinicLabel = adminTracker ? "Action Tracker clinic" : showCurrentClinic ? "Current clinic" : "Clinic context";
+  const picker = m.choices.length < 2
+    ? adminTracker || showCurrentClinic
+      ? `<p class="staff-practice-context">${clinicLabel} <strong>${esc(m.practice.name)}</strong></p>`
+      : ""
+    : `
     <label class="internal-practice-switch">
-      <span>${showCurrentClinic ? "Current clinic" : "Clinic context"}</span>
+      <span>${clinicLabel}</span>
       <select data-practice-context aria-label="Choose clinic">
         ${m.choices
           .map(
@@ -920,6 +922,11 @@ function internalPracticeContext(m) {
           .join("")}
       </select>
     </label>`;
+  return adminTracker
+    ? `<section class="internal-admin-action-scope" aria-label="Action Tracker clinic scope">${picker}
+      <p>Requests from this list go to the selected clinic. ${link("View all clinics in this workspace", { page: "practices", practiceId: r.practiceId })}</p>
+    </section>`
+    : picker;
 }
 function isAggregateManagementDashboard(m, r) {
   return (
@@ -1025,7 +1032,7 @@ export function renderInternalWorkspace({
         <main id="main" tabindex="-1">
           ${error ? `<p class="integration-error" role="alert">${esc(error)}</p>` : ""}
           ${pendingPanel(m, r, pending, recoveryHTML)}
-          ${isAggregateManagementDashboard(m, r) && m.actor.role !== "supervisor" ? "" : internalPracticeContext(m)}
+          ${isAggregateManagementDashboard(m, r) && m.actor.role !== "supervisor" ? "" : internalPracticeContext(m, r)}
           ${content}
           ${internalFooter(m.actor.role)}
         </main>

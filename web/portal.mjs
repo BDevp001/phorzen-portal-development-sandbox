@@ -3109,9 +3109,14 @@ function actionForm(action) {
     );
     return;
   }
+  const isAdminDocumentRequest =
+    state.session?.actor.role === "admin" && action.kind === "document.request";
+  const requestedDocument = isAdminDocumentRequest
+    ? state.model.requirements.find((item) => item.id === action.requirementId)
+    : null;
   open(
     action.label,
-    `${internalReviewContext(action, state.workspace)}<form id="command-form" class="portal-form" data-action-id="${esc(action.id)}">${describeFields(fields)}<p id="form-error" role="alert"></p><button class="c6-primary" type="submit">Save action</button></form>`,
+    `${isAdminDocumentRequest ? `<p class="c6-sheet-context"><strong>Request for ${esc(state.model.practice.name)}</strong>${requestedDocument ? ` · ${esc(requestedDocument.title)}` : ""}</p><p>This request will appear in this clinic’s Documents.</p>` : ""}${internalReviewContext(action, state.workspace)}<form id="command-form" class="portal-form" data-action-id="${esc(action.id)}">${describeFields(fields)}<p id="form-error" role="alert"></p><button class="c6-primary" type="submit">${isAdminDocumentRequest ? "Request document" : "Save action"}</button></form>`,
   );
 }
 const recoverInternal = createInternalRecovery({

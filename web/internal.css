@@ -264,6 +264,14 @@ body[data-interface="internal"] #app {
 .staff-current-practice {
   color: #254c86;
 }
+.internal-admin-action-scope {
+  margin-block-end: 16px;
+  overflow-wrap: anywhere;
+}
+.internal-admin-action-scope > p {
+  margin: 0 0 8px;
+  color: #51647c;
+}
 [data-supervisor-staff-table] tr[hidden] {
   display: none;
 }
