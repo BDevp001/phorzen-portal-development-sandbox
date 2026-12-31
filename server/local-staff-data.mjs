@@ -937,7 +937,7 @@ export function createLocalStaffData({ database, uploadStore }) {
               FROM public.information_requests request
               JOIN public.profiles client ON client.id=request.client_id AND client.role::text='client'
               LEFT JOIN public.providers provider ON provider.id=request.provider_id AND provider.client_id=request.client_id
-              WHERE lower(client.email) LIKE '%@synthetic.invalid' AND request.field_value_encrypted IS NOT NULL
+              WHERE lower(client.email) LIKE '%@synthetic.invalid'
               ORDER BY request.created_at DESC LIMIT 100`),
               database.query(`SELECT request.id,client.company_name AS practice,provider.full_name AS provider_name,
                 portal.name AS portal_name,request.status,request.note,attempt.code_encrypted,attempt.submitted_at,attempt.expires_at

@@ -342,7 +342,7 @@ function directoryPage(m, r, list = {}, practiceDetails = null) {
             (provider) => `<article class="internal-provider-detail-card">
           <div><h3>${esc(provider.full_name)}</h3><p>${esc(provider.specialty || "Specialty not listed")} · NPI ${esc(provider.npi || "Not listed")}</p><p>${esc(provider.email || "No email listed")}</p></div>
           <div class="internal-provider-detail-links">
-            ${m.actor.role === "admin" ? `<button type="button" class="internal-button-small" data-action="edit-provider" data-id="${esc(provider.id)}" data-practice-id="${esc(practice.id)}">Edit</button><button type="button" class="internal-button-small is-danger" data-action="delete-provider" data-id="${esc(provider.id)}" data-practice-id="${esc(practice.id)}">Delete</button>` : ""}
+            ${m.actor.role === "admin" ? `<button type="button" class="internal-button-small" aria-label="Edit ${esc(provider.full_name)}" data-action="edit-provider" data-id="${esc(provider.id)}" data-practice-id="${esc(practice.id)}">Edit</button><button type="button" class="internal-button-small is-danger" aria-label="Delete ${esc(provider.full_name)}" data-action="delete-provider" data-id="${esc(provider.id)}" data-practice-id="${esc(practice.id)}">Delete</button>` : ""}
           </div>
           <section><strong>State licenses</strong>${provider.licenses?.length ? `<ul>${provider.licenses.map((license) => `<li>${esc(license.license_name || license.license_type)} · ${esc(license.state_name || "State not listed")} · ${esc(license.license_number || "No number")}</li>`).join("")}</ul>` : "<p>None recorded</p>"}</section>
           <section><strong>Payer enrollments</strong>${provider.payers?.length ? `<ul>${provider.payers.map((payer) => `<li>${esc(payer.payer_name)} · ${esc(payer.plan_name)} · ${esc(payer.state_name || "State")} · ${esc(payer.status)}</li>`).join("")}</ul>` : "<p>None recorded</p>"}</section>
@@ -374,7 +374,7 @@ function directoryPage(m, r, list = {}, practiceDetails = null) {
     ? (list.providerPage ?? 0)
     : (list.practicePage ?? 0);
   const pageSize =
-    (isProviderView && ["staff", "supervisor"].includes(m.actor.role)
+    (isProviderView && ["staff", "supervisor", "admin"].includes(m.actor.role)
       ? list.providerDirectoryPageSize
       : list.directoryPageSize) === 10 ? 10 : 5;
 
@@ -472,9 +472,9 @@ function directoryPage(m, r, list = {}, practiceDetails = null) {
           <td data-label="Provider list">${link("View providers", r, { view: "providers", practiceId: practice.id })}</td>${
             canManagePractices
               ? `<td data-label="Actions"><div class="internal-practice-actions">
-            <button type="button" class="internal-row-icon" data-action="view-practice" data-id="${esc(practice.id)}" aria-label="View ${esc(practice.name)} details" title="View practice and providers"><svg viewBox="0 0 24 24" aria-hidden="true"><path d="M2.5 12s3.4-6 9.5-6 9.5 6 9.5 6-3.4 6-9.5 6-9.5-6-9.5-6Z"/><circle cx="12" cy="12" r="2.5"/></svg></button>
-            <button type="button" class="internal-row-icon" data-action="edit-practice" data-id="${esc(practice.id)}" aria-label="Edit ${esc(practice.name)}" title="Edit practice"><svg viewBox="0 0 24 24" aria-hidden="true"><path d="M12 20h9M16.5 3.5a2.1 2.1 0 0 1 3 3L8 18l-4 1 1-4Z"/></svg></button>
-            <button type="button" class="internal-row-icon internal-row-icon-danger" data-action="delete-practice" data-id="${esc(practice.id)}" aria-label="Delete ${esc(practice.name)}" title="Delete practice"><svg viewBox="0 0 24 24" aria-hidden="true"><path d="M3 6h18M8 6V4h8v2m3 0-1 14H6L5 6m4 4v6m6-6v6"/></svg></button>
+            <button type="button" class="internal-row-icon" data-action="view-practice" data-id="${esc(practice.id)}" aria-label="View ${esc(practice.name)} details" title="View practice and providers"><svg viewBox="0 0 24 24" aria-hidden="true"><path d="M2.5 12s3.4-6 9.5-6 9.5 6 9.5 6-3.4 6-9.5 6-9.5-6-9.5-6Z"/><circle cx="12" cy="12" r="2.5"/></svg><span class="internal-admin-action-label" aria-hidden="true">View</span></button>
+            <button type="button" class="internal-row-icon" data-action="edit-practice" data-id="${esc(practice.id)}" aria-label="Edit ${esc(practice.name)}" title="Edit practice"><svg viewBox="0 0 24 24" aria-hidden="true"><path d="M12 20h9M16.5 3.5a2.1 2.1 0 0 1 3 3L8 18l-4 1 1-4Z"/></svg><span class="internal-admin-action-label" aria-hidden="true">Edit</span></button>
+            <button type="button" class="internal-row-icon internal-row-icon-danger" data-action="delete-practice" data-id="${esc(practice.id)}" aria-label="Delete ${esc(practice.name)}" title="Delete practice"><svg viewBox="0 0 24 24" aria-hidden="true"><path d="M3 6h18M8 6V4h8v2m3 0-1 14H6L5 6m4 4v6m6-6v6"/></svg><span class="internal-admin-action-label" aria-hidden="true">Delete</span></button>
           </div></td>`
               : ""
           }</tr>`,
@@ -509,16 +509,17 @@ function supervisorDashboardWork(m, r, list, pending) {
   </section>`;
 }
 function managementDashboard(m, r, pending, list) {
+  const isAdmin = m.actor.role === "admin";
   const values = m.management?.summary ?? {},
     workload = m.management?.workload ?? [];
   const n = (key) => Number(values[key]) || 0,
     total = (key) =>
       workload.reduce((sum, staff) => sum + (Number(staff[key]) || 0), 0);
   const cards = [
-    ["Pending", n("pending"), "Across the practices in your management scope"],
+    [isAdmin ? "Pending work" : "Pending", n("pending"), isAdmin ? "All open work, including items due today or overdue" : "Across the practices in your management scope"],
     ["Due today", n("due_today"), "Open items with a hard due date today"],
     [
-      "Submitted",
+      isAdmin ? "Submitted enrollments" : "Submitted",
       n("submitted"),
       "Payer enrollments with a recorded submission",
     ],
@@ -557,7 +558,7 @@ function managementDashboard(m, r, pending, list) {
       <div>
         <p class="internal-eyebrow">Management operations</p>
         <h1>Dashboard</h1>
-        <p class="internal-intro">Live operational counts across ${m.choices.length} practices.</p>
+        <p class="internal-intro">${isAdmin ? `Totals across all ${m.choices.length} clinics in your Admin workspace.` : `Live operational counts across ${m.choices.length} practices.`}</p>
       </div>
     </div>
     ${m.actor.role === "supervisor" ? supervisorDashboardWork(m, r, list, pending) : ""}
@@ -586,10 +587,10 @@ function managementDashboard(m, r, pending, list) {
       </section>
     </div>
     <section class="internal-management-panel internal-supervisor-workload">
-      <h2>Supervisor workload</h2>
+      <h2>${isAdmin ? "Staff workload by assignee" : "Supervisor workload"}</h2>
       <p>Current ownership determines access; recorded work retains the actual actor.</p>
       <div class="internal-table-scroll">
-        <table class="internal-table${m.actor.role === "supervisor" ? " internal-directory-table" : ""}">
+        <table class="internal-table${isAdmin || m.actor.role === "supervisor" ? " internal-directory-table" : ""}">
           <caption class="sr-only">Staff workload across managed practices</caption>
           <thead>
             <tr>
@@ -994,6 +995,7 @@ export function renderInternalWorkspace({
       <section class="internal-management-panel">
         <h2>${esc(m.practice.name)}</h2>
         <p>Current owner: <strong>${esc(owner)}</strong></p>
+        ${isAdmin ? '<p data-admin-reassignment-result role="status" hidden></p>' : ""}
         <p>Transfer unfinished whole-practice responsibility. Completed history and recorded actor credit remain unchanged.</p>
         <button class="internal-primary" type="button" data-action="reassign" ${pending ? "disabled" : ""}>
           ${isAdmin ? "Assign responsible staff" : "Reassign the whole practice"}

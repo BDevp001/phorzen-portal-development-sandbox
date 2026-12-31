@@ -62,9 +62,10 @@ function shell(title, description, body, note = "This section is read-only.") {
 
 export function managementPage(model, route) {
   const supervisor = model.actor.role === "supervisor";
+  const compact = supervisor || model.actor.role === "admin";
   const labelFormat = supervisor ? readableLabel : undefined;
   const dateFormat = supervisor ? readableTime : undefined;
-  const table = managementTable.bind(null, supervisor);
+  const table = managementTable.bind(null, compact);
   const workload = model.management?.workload ?? [];
   const sections = model.management?.sections ?? {};
   switch (route.page) {
@@ -208,8 +209,16 @@ export function managementPage(model, route) {
           .join(""),
         credentialRows = data.portalCredentials ?? [],
         codeRows = data.clientCodeRequests ?? [];
+      const requestTarget = `<label>Practice<select name="clientId" required><option value="">Select a practice</option>${clientOptions}</select></label><label>Provider (optional)<select name="providerId" disabled><option value="">Select a practice first</option></select></label><template data-request-providers>${providerOptions}</template><p data-portal-request-scope role="status">Select a practice to choose the request scope.</p>`;
+      const requestValue = (row, key) => {
+        if (key === "provider_name") return esc(row.provider_name || "Practice-level");
+        if (key !== "status") return esc(value(row, key));
+        const status = String(row.status ?? "").toLowerCase();
+        const tone = ["approved", "verified"].includes(status) ? "completed" : status === "provided" ? "waiting" : "needs_action";
+        return `<span class="internal-state" data-state="${tone}">${esc(value(row, key))}</span>`;
+      };
       const reviewTable = (title, entries, kind, columns) =>
-        `<section class="internal-management-panel"><h2>${esc(title)}</h2><div class="internal-table-scroll"><table class="internal-table"><thead><tr>${columns.map(([, label]) => `<th scope="col">${esc(label)}</th>`).join("")}<th scope="col">Review</th></tr></thead><tbody>${entries.length ? entries.map((row) => `<tr>${columns.map(([key, label], index) => `<${index === 0 ? 'th scope="row"' : "td"} data-label="${esc(label)}">${esc(value(row, key))}</${index === 0 ? "th" : "td"}>`).join("")}<td data-label="Review">${row.status === "Provided" && row.submitted_value ? `<button class="internal-button-small" type="button" data-action="portal-request-review" data-kind="${kind}" data-decision="approve" data-id="${esc(row.id)}">Approve</button> <button class="internal-button-small" type="button" data-action="portal-request-review" data-kind="${kind}" data-decision="request-correction" data-id="${esc(row.id)}">Request correction</button>` : "No review needed"}</td></tr>`).join("") : `<tr><td class="internal-empty" colspan="${columns.length + 1}">No client submissions are waiting for review.</td></tr>`}</tbody></table></div></section>`;
+        `<section class="internal-management-panel"><h2>${esc(title)}</h2><div class="internal-table-scroll"><table class="internal-table internal-directory-table"><thead><tr>${columns.map(([, label]) => `<th scope="col">${esc(label)}</th>`).join("")}<th scope="col">Review</th></tr></thead><tbody>${entries.length ? entries.map((row) => `<tr>${columns.map(([key, label], index) => `<${index === 0 ? 'th scope="row"' : "td"} data-label="${esc(label)}">${requestValue(row, key)}</${index === 0 ? "th" : "td"}>`).join("")}<td data-label="Review">${row.status === "Provided" && row.submitted_value ? `<button class="internal-button-small" type="button" data-action="portal-request-review" data-kind="${kind}" data-decision="approve" data-id="${esc(row.id)}">Approve</button> <button class="internal-button-small" type="button" data-action="portal-request-review" data-kind="${kind}" data-decision="request-correction" data-id="${esc(row.id)}">Request correction</button>` : "No review needed"}</td></tr>`).join("") : `<tr><td class="internal-empty" colspan="${columns.length + 1}">No requests are recorded for this list.</td></tr>`}</tbody></table></div></section>`;
       return shell(
         "2FA Requests",
         "Request portal details or a verification code, then review the client’s reply.",
@@ -221,7 +230,7 @@ export function managementPage(model, route) {
             n(sessions.active),
             "Unrevoked and unexpired session rows",
           ],
-        ])}<section class="internal-management-panel"><h2>Request portal credentials</h2><form id="admin-portal-credential-request" class="internal-request-form"><label>Practice<select name="clientId" required><option value="">Select a practice</option>${clientOptions}</select></label><label>Provider (optional)<select name="providerId"><option value="">Practice-level request</option>${providerOptions}</select></label><label>Portal<select name="portalId" required><option value="">Select a portal</option>${portalOptions}</select></label><label>Information needed<input name="fieldName" maxlength="100" placeholder="User ID or password" required></label><label>Field type<select name="fieldType"><option value="text">User ID / other</option><option value="password">Password</option></select></label><button class="internal-primary" type="submit">Send request</button><p class="internal-request-feedback" role="status"></p></form><p class="internal-muted">Local demo only. The client must use a fictional value starting with SYNTHETIC-.</p></section><section class="internal-management-panel"><h2>Request a verification code</h2><form id="admin-code-request" class="internal-request-form"><label>Practice<select name="clientId" required><option value="">Select a practice</option>${clientOptions}</select></label><label>Provider (optional)<select name="providerId"><option value="">Practice-level request</option>${providerOptions}</select></label><label>Portal<select name="portalId" required><option value="">Select a portal</option>${portalOptions}</select></label><label>Message for client<input name="note" maxlength="500" placeholder="A code is needed to continue"></label><button class="internal-primary" type="submit">Send code request</button><p class="internal-request-feedback" role="status"></p></form><p class="internal-muted">This creates an in-portal request only; it does not send an external email or code.</p></section>${table(
+        ])}<section class="internal-management-panel"><h2>Request portal credentials</h2><form id="admin-portal-credential-request" class="internal-request-form">${requestTarget}<label>Portal<select name="portalId" required><option value="">Select a portal</option>${portalOptions}</select></label><label>Information needed<input name="fieldName" maxlength="100" placeholder="User ID or password" required></label><label>Field type<select name="fieldType"><option value="text">User ID / other</option><option value="password">Password</option></select></label>${portalOptions ? "" : '<p class="internal-request-feedback">No payer portals are available for selection.</p>'}<button class="internal-primary" type="submit" ${portalOptions ? "" : "disabled"}>Send request</button><p class="internal-request-feedback" role="status"></p></form><p class="internal-muted">Local demo only. The client must use a fictional value starting with SYNTHETIC-.</p></section><section class="internal-management-panel"><h2>Request a verification code</h2><form id="admin-code-request" class="internal-request-form">${requestTarget}<label>Portal<select name="portalId" required><option value="">Select a portal</option>${portalOptions}</select></label><label>Message for client<input name="note" maxlength="500" placeholder="A code is needed to continue"></label>${portalOptions ? "" : '<p class="internal-request-feedback">No payer portals are available for selection.</p>'}<button class="internal-primary" type="submit" ${portalOptions ? "" : "disabled"}>Send code request</button><p class="internal-request-feedback" role="status"></p></form><p class="internal-muted">This creates an in-portal request only; it does not send an external email or code.</p></section>${table(
           "Recent challenge status",
           rows,
           [
@@ -232,7 +241,7 @@ export function managementPage(model, route) {
             ["consumed_at", "Consumed"],
           ],
         )}${reviewTable(
-          "Client portal credential submissions",
+          "Client portal credential requests",
           credentialRows,
           "credential",
           [
@@ -242,7 +251,7 @@ export function managementPage(model, route) {
             ["status", "Status"],
             ["submitted_value", "Synthetic value"],
           ],
-        )}${reviewTable("Client verification code requests", codeRows, "code", [
+        )}${reviewTable("Open client verification code requests", codeRows, "code", [
           ["practice", "Practice"],
           ["provider_name", "Provider"],
           ["portal_name", "Portal"],
@@ -307,22 +316,23 @@ export function managementPage(model, route) {
     }
     case "reminders-audit": {
       const data = sections.reminders ?? {};
+      const admin = model.actor.role === "admin";
       return shell(
         "Reminders / Audit",
-        supervisor ? "Reminder schedules and recorded actions. Dates and times are shown in Asia/Karachi." : "Local reminder schedule history and audit metadata, with delivery details kept out of the UI.",
-        `${table("Reminder schedule records", data.rows ?? [], [
+        admin || supervisor ? "Reminder schedules and recorded actions. Dates and times are shown in Asia/Karachi." : "Local reminder schedule history and audit metadata, with delivery details kept out of the UI.",
+        `${managementTable(admin || supervisor, "Reminder schedule records", data.rows ?? [], [
           ["practice", "Practice"],
           ["policy", "Policy"],
           ["target_type", "Target type", labelFormat],
-          ["scheduled_for", "Scheduled for", dateFormat],
+          ["scheduled_for", "Scheduled for", admin ? readableTime : dateFormat],
           ["sequence_number", "Sequence"],
           ["channel", "Channel"],
           ["status", "Status"],
-        ])}${table("Recent audit history", sections.audit ?? [], [
-          ["actor", "Actor"],
-          ["action", "Action", labelFormat],
-          ["entity_type", "Entity", labelFormat],
-          ["created_at", "Recorded", dateFormat],
+        ])}${managementTable(admin || supervisor, "Recent audit history", sections.audit ?? [], [
+          ["actor", admin ? "Who" : "Actor"],
+          ["action", admin ? "What happened" : "Action", admin ? readableLabel : labelFormat],
+          ["entity_type", "Entity", admin ? readableLabel : labelFormat],
+          ["created_at", admin ? "When" : "Recorded", admin ? readableTime : dateFormat],
         ])}`,
         "Reminder delivery is not available from this page.",
       );

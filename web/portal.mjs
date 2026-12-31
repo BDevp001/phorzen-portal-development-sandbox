@@ -2665,9 +2665,9 @@ dialog.addEventListener("close", () => {
   dialog.classList.remove("internal-intake-dialog");
   dialogOpener = null;
 });
-const intakeSelect = (name, label, rows, valueKey, labelKey, value = "") =>
+const intakeSelect = (name, label, rows, valueKey, labelKey, value = "", placeholder = `Select ${label.toLowerCase()}`) =>
   `<label>${esc(label)}<select name="${esc(name)}" required>
-    <option value="">Select ${esc(label.toLowerCase())}...</option>
+    <option value="">${esc(placeholder)}...</option>
     ${rows
       .map(
         (row) =>
@@ -2732,7 +2732,7 @@ function renderPracticeIntakeWizard() {
           : "Create Practice";
   dialog.innerHTML = practiceIntakeFrame(
     draft.step,
-    `<section class="internal-intake-panel">${form}${draft.step === 4 ? '<p class="internal-intake-save-note">This saves the practice, providers, payer selections, and document checklist.</p>' : ""}<footer class="internal-intake-footer">${previous}<button type="button" class="internal-intake-next" data-action="intake-step-next">${nextLabel} <span aria-hidden="true">›</span></button></footer></section>`,
+    `<section class="internal-intake-panel">${form}${draft.step === 4 ? renderPracticeIntakeReview(draft, data) : ""}<p class="internal-intake-error" data-intake-error role="alert" hidden></p><footer class="internal-intake-footer">${previous}<button type="button" class="internal-intake-next" data-action="intake-step-next">${nextLabel} <span aria-hidden="true">›</span></button></footer></section>`,
   );
   mountRequestProgress();
 }
@@ -2742,9 +2742,9 @@ function renderPracticeProfileStep(practice, data, states) {
   return `<form id="practice-intake-form" class="internal-intake-form">
     <h3><svg class="internal-intake-heading-icon" viewBox="0 0 24 24" aria-hidden="true"><path d="M4 21V5a2 2 0 0 1 2-2h12a2 2 0 0 1 2 2v16M2 21h20M9 7h2m2 0h2M9 11h2m2 0h2M10 21v-5h4v5"/></svg>Practice Profile Setup</h3>
     <div class="internal-intake-form-grid">
-      ${intakeSelect("assignedStaffId", "Assigned Credentialing Specialist", data.staff ?? [], "id", "name", practice.assignedStaffId)}
+      ${intakeSelect("assignedStaffId", "Assigned Credentialing Specialist", data.staff ?? [], "id", "name", practice.assignedStaffId, "Select staff")}
       <label>Practice / Company Name<input name="companyName" maxlength="160" value="${esc(practice.companyName)}" required></label>
-      <label>Practice Admin Email Address<input name="email" type="email" placeholder="clinic-demo-02@synthetic.invalid" pattern="[a-z0-9][a-z0-9._+-]{0,63}@synthetic\\.invalid" title="Use a unique email ending in @synthetic.invalid." maxlength="81" value="${esc(practice.email)}" required></label>
+      <label>Practice Admin Email Address<input name="email" type="email" placeholder="clinic-demo-02@synthetic.invalid" pattern="[a-z0-9][a-z0-9._+\\-]{0,63}@synthetic\\.invalid" title="Use a unique email ending in @synthetic.invalid." maxlength="81" value="${esc(practice.email)}" required></label>
       <label>Practice Contact Name<input name="contactName" maxlength="120" value="${esc(practice.contactName)}" required></label>
       <label>Practice Tax ID<input name="taxId" maxlength="32" placeholder="XX-XXXXXXX" value="${esc(practice.taxId)}"></label>
     </div>
@@ -2862,8 +2862,28 @@ function renderDocumentRequirementsStep(draft) {
     <p class="internal-intake-document-note">Requirements vary by payer, state, and specialty. Choose the items that apply; conditional documents are marked.</p>
     <section class="internal-intake-document-group"><div class="internal-intake-document-heading"><h4>Practice documents</h4><span>One copy for the practice</span></div><div class="internal-intake-document-grid">${cards("Practice")}</div></section>
     <section class="internal-intake-document-group"><div class="internal-intake-document-heading"><h4>Provider documents</h4><span>Applies to each provider</span></div><div class="internal-intake-document-grid">${cards("Each provider")}</div></section>
+    <p class="internal-intake-error" data-intake-documents-error role="alert" hidden></p>
     <section class="internal-intake-document-summary" aria-live="polite"><div><strong>Selected for this intake</strong><span data-document-count>${selected.length} selected</span></div><ul data-document-summary>${summary}</ul></section>
   </form>`;
+}
+function renderPracticeIntakeReview(draft, options) {
+  const matrix = new Map((options.payerMatrix ?? []).map((plan) => [plan.requirement_id, plan]));
+  const matchedPlans = draft.selectedPlans.map((key) => {
+    const [index, id] = key.split(":");
+    const plan = matrix.get(id);
+    return plan && draft.providers[index]
+      ? `${draft.providers[index].fullName} · ${plan.payer_name} · ${plan.plan_name}`
+      : "";
+  }).filter(Boolean);
+  const plans = [...matchedPlans, ...draft.customPlans.map((plan) => `${plan.payerName} · ${plan.planName} · ${plan.stateName} (custom)`)];
+  const list = (items) => `<ul>${items.map((item) => `<li>${esc(item)}</li>`).join("")}</ul>`;
+  return `<section class="internal-intake-review" aria-label="Review before saving">
+    <h3>Review before saving</h3>
+    <p><strong>${esc(draft.practice.companyName)}</strong> · ${esc(draft.practice.email)}</p>
+    <h4>Providers</h4>${list(draft.providers.map((provider) => provider.fullName))}
+    <h4>Payer plans</h4>${plans.length ? list(plans) : "<p>No payer plans selected.</p>"}
+    <p class="internal-intake-save-note">The selected document checklist above will be saved with this practice.</p>
+  </section>`;
 }
 function renderIntakeDocumentSummary(selectedIds) {
   const selected = intakeDocumentOptions.filter((document) =>
@@ -2886,7 +2906,39 @@ function updateIntakeDocumentSummary() {
   const selected = draft.documentRequirements ?? [];
   count.textContent = `${selected.length} selected`;
   summary.innerHTML = renderIntakeDocumentSummary(selected);
+  if (selected.length) dialog.querySelector("[data-intake-documents-error]").hidden = true;
 }
+function setIntakeFieldError(field, message) {
+  const label = field.closest("label");
+  if (!label) return;
+  const id = `intake-error-${field.name}`;
+  let feedback = label.querySelector(".internal-intake-field-error");
+  if (!message && !feedback) return;
+  if (!feedback) {
+    feedback = document.createElement("small");
+    feedback.id = id;
+    feedback.className = "internal-intake-field-error";
+    label.append(feedback);
+  }
+  feedback.textContent = message;
+  feedback.hidden = !message;
+  if (message) {
+    field.setAttribute("aria-invalid", "true");
+    field.setAttribute("aria-describedby", id);
+  } else {
+    field.removeAttribute("aria-invalid");
+    field.removeAttribute("aria-describedby");
+  }
+}
+dialog.addEventListener("invalid", (event) => {
+  const field = event.target;
+  if (field.form?.id === "practice-intake-form")
+    setIntakeFieldError(field, field.validity.patternMismatch ? (field.title || "Enter a 10-digit NPI.") : field.validationMessage);
+}, true);
+dialog.addEventListener("input", (event) => {
+  if (event.target.form?.id === "practice-intake-form")
+    setIntakeFieldError(event.target, "");
+});
 function capturePracticeIntake() {
   const draft = state.practiceIntake,
     form = dialog.querySelector("#practice-intake-form");
@@ -3318,7 +3370,8 @@ async function submit(form) {
     submitLabel = submitButton?.textContent;
   if (submitButton) {
     submitButton.disabled = true;
-    if (["edit-practice-form", "edit-provider-form"].includes(form.id))
+    if (["edit-practice-form", "edit-provider-form"].includes(form.id) ||
+        (form.id === "reassign-form" && owner.session?.actor.role === "admin"))
       submitButton.textContent = "Saving…";
   }
   try {
@@ -3525,6 +3578,10 @@ async function submit(form) {
         form.id === "reassign-form" &&
         state.workspace?.data?.staffWorkspace
       ) {
+        const isAdmin = owner.session?.actor.role === "admin";
+        const selectedStaff = form.elements.namedItem("newOwnerId").selectedOptions[0]?.textContent;
+        const scope = isAdmin ? captureRead() : null;
+        const allocationRoute = location.hash;
         const result = await api("/api/staff-data/reassign", {
           method: "POST",
           data: {
@@ -3534,11 +3591,30 @@ async function submit(form) {
           },
         });
         if (!owns()) return;
-        if (result?.ok !== true || result.practiceId !== owner.practiceId)
+        if (result?.ok !== true || result.practiceId !== owner.practiceId ||
+            (isAdmin && result.staffId !== values.newOwnerId))
           throw Error("The responsibility transfer could not be confirmed.");
         state.error = "";
         dialog.close();
         await load();
+        if (isAdmin) {
+          if (!ownsRead(scope) || !presentationCurrent() || location.hash !== allocationRoute) return;
+          const count = (value, name) => Number.isInteger(value) && value >= 0 ? `${value} ${name}` : "";
+          const transfers = [
+            count(result.workItemsChanged, "work items"),
+            count(result.ticketsChanged, "Support conversations"),
+          ].filter(Boolean);
+          const message = [`Practice assigned to ${selectedStaff}.`, transfers.length ? `Transferred ${transfers.join(" and ")}.` : ""].filter(Boolean).join(" ");
+          const refreshedOwner = state.workspace?.authorizedPracticeChoices?.find((practice) => practice.id === owner.practiceId);
+          const feedback = app.querySelector("[data-admin-reassignment-result]");
+          if (feedback && refreshedOwner?.ownerId === result.staffId) {
+            feedback.textContent = message;
+            feedback.hidden = false;
+          } else {
+            notice(message);
+          }
+          return;
+        }
         notice("Practice responsibility and unfinished work were reassigned.");
         return;
       }
@@ -4787,16 +4863,23 @@ document.addEventListener("click", async (event) => {
       const draft = state.practiceIntake;
       if (!draft) throw Error("Start the manual intake again.");
       const form = dialog.querySelector("#practice-intake-form");
+      if (dialog.querySelector('[data-action="intake-step-next"][aria-busy="true"]')) return;
       if (action === "intake-step-next") {
+        const feedback = dialog.querySelector("[data-intake-error]");
+        feedback.hidden = true;
         if (draft.step === 4) {
           capturePracticeIntake();
           if (!draft.documentRequirements.length) {
-            notice("Select at least one document for the intake checklist.");
+            const error = form.querySelector("[data-intake-documents-error]");
+            error.textContent = "Select at least one document for the intake checklist.";
+            error.hidden = false;
+            error.scrollIntoView({ block: "nearest" });
             return;
           }
           if (state.session?.actor.role !== "admin")
             throw Error("Only an administrator can add a practice.");
           b.disabled = true;
+          b.setAttribute("aria-busy", "true");
           b.textContent = "Saving Practice…";
           try {
             const result = await api("/api/staff-data/practices", {
@@ -4822,12 +4905,35 @@ document.addEventListener("click", async (event) => {
             notice(
               `Practice added with ${result.providerCount} providers and ${result.enrollmentCount} payer enrollments.`,
             );
+          } catch (failure) {
+            if (!owns() || !feedback.isConnected) return;
+            feedback.textContent = failure.code === "PRACTICE_INPUT_INVALID"
+              ? practiceInputMessage(failure.field)
+              : failure.code === "PRACTICE_EMAIL_ALREADY_EXISTS"
+                ? "This email already belongs to a practice. Go back to Practice Profile and enter a unique email."
+                : failure.message;
+            feedback.hidden = false;
           } finally {
-            if (b.isConnected) b.disabled = false;
+            if (b.isConnected) {
+              b.disabled = false;
+              b.removeAttribute("aria-busy");
+              b.innerHTML = buttonMarkup;
+            }
           }
           return;
         }
         if (!form?.reportValidity()) return;
+        const blank = [...form.querySelectorAll('input[required]:not([type="checkbox"])')].find((field) => !field.value.trim());
+        if (blank) {
+          setIntakeFieldError(blank, "Enter a value for this field.");
+          blank.focus();
+          return;
+        }
+        if (draft.step === 3 && draft.showCustomPlan) {
+          feedback.textContent = "Add the custom plan before continuing, or close the custom plan fields.";
+          feedback.hidden = false;
+          return;
+        }
         capturePracticeIntake();
         if (draft.step === 1) {
           const primaryState = draft.practice.primaryStateId;
@@ -4857,7 +4963,15 @@ document.addEventListener("click", async (event) => {
         });
       } else if (action === "intake-remove-provider") {
         capturePracticeIntake();
-        if (draft.providers.length > 1) draft.providers.splice(Number(id), 1);
+        if (draft.providers.length > 1) {
+          const removed = Number(id);
+          draft.providers.splice(removed, 1);
+          draft.selectedPlans = draft.selectedPlans.flatMap((key) => {
+            const [index, requirementId] = key.split(":");
+            const providerIndex = Number(index);
+            return providerIndex === removed ? [] : [`${providerIndex > removed ? providerIndex - 1 : providerIndex}:${requirementId}`];
+          });
+        }
       } else if (action === "intake-add-license") {
         capturePracticeIntake();
         draft.providers[Number(id)]?.licenses.push({
@@ -4884,7 +4998,9 @@ document.addEventListener("click", async (event) => {
             (row) => row.id === stateId,
           );
         if (!payerName || !planName || !selectedState) {
-          notice("Enter the payer, plan, and state before adding it.");
+          const field = form.elements.namedItem(!payerName ? "customPayer" : !planName ? "customPlan" : "customStateId");
+          setIntakeFieldError(field, "Complete this field before adding the plan.");
+          field.focus();
           return;
         }
         draft.customPlans.push({
@@ -4896,11 +5012,14 @@ document.addEventListener("click", async (event) => {
         draft.customPayer = "";
         draft.customPlan = "";
         draft.customStateId = "";
+        draft.showCustomPlan = false;
       } else if (action === "intake-remove-custom-plan") {
         capturePracticeIntake();
         draft.customPlans.splice(Number(id), 1);
       }
       renderPracticeIntakeWizard();
+      if (action === "intake-step-next" || action === "intake-step-back")
+        dialog.scrollTop = 0;
     } else if (action === "edit-practice") {
       if (state.session?.actor.role !== "admin")
         throw Error("Only an administrator can edit a practice.");
@@ -5420,9 +5539,16 @@ document.addEventListener("click", async (event) => {
         `/api/staff-directory?${new URLSearchParams({ practiceId: state.model.practice.id })}`,
       );
       if (!owns()) return;
+      const adminAllocation = state.session.actor.role === "admin";
+      const currentPractice = state.workspace?.authorizedPracticeChoices?.find(
+        (practice) => practice.id === state.model.practice.id,
+      );
+      const currentOwner = currentPractice?.ownerName ||
+        d.staff.find((staff) => staff.id === d.practice?.assignedStaffId)?.name ||
+        (d.practice ? "Unassigned" : "Not shown in this workspace");
       open(
         "Reassign whole practice",
-        `<form id="reassign-form" class="portal-form"><label for="new-owner">New accountable staff</label><select id="new-owner" name="newOwnerId">${d.staff.map((s) => `<option value="${esc(s.id)}">${esc(s.name)}</option>`).join("")}</select><label for="reason">Reason</label><textarea id="reason" name="reason" required></textarea><p id="form-error" role="alert"></p><button type="submit" class="c6-primary">Transfer unfinished responsibility</button></form>`,
+        `<form id="reassign-form" class="portal-form">${adminAllocation ? `<dl class="staff-review-details"><div><dt>Clinic</dt><dd>${esc(state.model.practice.name)}</dd></div><div><dt>Current owner</dt><dd>${esc(currentOwner)}</dd></div></dl>` : ""}<label for="new-owner">New accountable staff</label><select id="new-owner" name="newOwnerId"${adminAllocation ? " required" : ""}>${adminAllocation ? '<option value="">Select the new owner</option>' : ""}${d.staff.map((s) => `<option value="${esc(s.id)}">${esc(s.name)}</option>`).join("")}</select><label for="reason">Reason</label><textarea id="reason" name="reason" required${adminAllocation ? ' maxlength="500"' : ""}></textarea><p id="form-error" role="alert"></p><button type="submit" class="c6-primary">Transfer unfinished responsibility</button></form>`,
       );
     }
   } catch (e) {
@@ -5555,25 +5681,27 @@ await load();
 
 // Refresh dependent selects when intake choices change.
 document.addEventListener("change", (event) => {
-  const clientChoice = event.target.closest?.(
-    '.internal-request-form select[name="clientId"]',
+  const requestChoice = event.target.closest?.(
+    '.internal-request-form select:is([name="clientId"], [name="providerId"])',
   );
-  if (clientChoice) {
-    const providerChoice = clientChoice.form?.querySelector(
-      'select[name="providerId"]',
-    );
-    for (const option of providerChoice?.options ?? []) {
-      const belongsToPractice =
-        !option.value || option.dataset.clientId === clientChoice.value;
-      option.hidden = !belongsToPractice;
-      option.disabled = !belongsToPractice;
+  if (requestChoice && state.session?.actor.role === "admin") {
+    const form = requestChoice.form;
+    const client = form.elements.namedItem("clientId");
+    const provider = form.elements.namedItem("providerId");
+    if (requestChoice === client) {
+      const options = form.querySelector("template[data-request-providers]").content.querySelectorAll("option");
+      const matching = [...options].filter((option) => option.dataset.clientId === client.value);
+      provider.replaceChildren(
+        new Option(client.value ? "Practice-level request" : "Select a practice first", ""),
+        ...matching.map((option) => option.cloneNode(true)),
+      );
+      provider.disabled = !client.value;
     }
-    if (
-      providerChoice?.selectedOptions[0]?.dataset.clientId !==
-        clientChoice.value &&
-      providerChoice?.value
-    )
-      providerChoice.value = "";
+    form.querySelector("[data-portal-request-scope]").textContent = !client.value
+      ? "Select a practice to choose the request scope."
+      : provider.value
+        ? `Provider-level request for ${provider.selectedOptions[0].textContent}.`
+        : `Practice-level request for ${client.selectedOptions[0].textContent}.`;
   }
   const practiceSelect = event.target.closest?.("[data-practice-context]");
   if (practiceSelect) {
@@ -5856,7 +5984,7 @@ document.addEventListener("change", (event) => {
   const select = event.target.closest?.("[data-directory-page-size]");
   if (!select || state.session?.actor.role === "client") return;
   const pageSize = select.value === "10" ? 10 : 5;
-  const individualSize = ["staff", "supervisor"].includes(state.session?.actor.role);
+  const individualSize = ["staff", "supervisor", "admin"].includes(state.session?.actor.role);
   if (individualSize && select.dataset.directoryPageSize === "providers") {
     state.internalProviderDirectoryPageSize = pageSize;
     state.internalProviderPage = 0;

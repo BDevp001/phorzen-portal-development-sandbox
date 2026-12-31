@@ -207,6 +207,9 @@ body[data-interface="internal"] #app {
 .internal-row-icon-danger:hover {
   background: #fff1f2;
 }
+.internal-admin-action-label {
+  display: none;
+}
 .internal-row-icon:disabled {
   opacity: 0.5;
   cursor: wait;
@@ -534,6 +537,12 @@ body[data-role="supervisor"] .internal-management-panel time {
 }
 .staff-review-details dd {
   margin: 2px 0 0;
+}
+body[data-role="admin"] [data-admin-reassignment-result]:not([hidden]) {
+  padding: 10px 12px;
+  border-radius: 8px;
+  background: #eaf6ef;
+  color: #246343;
 }
 .internal-unavailable {
   max-width: 700px;
@@ -2076,9 +2085,16 @@ body[data-interface="internal"] .internal-topbar {
   font: inherit;
 }
 .internal-request-form > button,
-.internal-request-form > .internal-request-feedback {
+.internal-request-form > .internal-request-feedback,
+.internal-request-form > [data-portal-request-scope] {
   grid-column: 1 / -1;
   justify-self: start;
+}
+.internal-request-form > [data-portal-request-scope] {
+  margin: 0;
+  color: #52697c;
+  font-size: 13px;
+  overflow-wrap: anywhere;
 }
 .internal-request-feedback {
   min-height: 18px;
@@ -2761,6 +2777,23 @@ body[data-interface="internal"] .internal-intake-save-note {
   font-size: 12px;
   line-height: 1.5;
 }
+body[data-role="admin"] .internal-intake-review {
+  margin-block: 20px;
+  padding: 16px;
+  border: 1px solid #d6e1ef;
+  border-radius: 12px;
+  background: #f4f8fc;
+  overflow-wrap: anywhere;
+}
+body[data-role="admin"] .internal-intake-review :is(h3, h4, p, ul) {
+  margin-block: 0 8px;
+}
+body[data-role="admin"] .internal-intake-error:not([hidden]),
+body[data-role="admin"] .internal-intake-field-error:not([hidden]) {
+  display: block;
+  color: #913819;
+  font-size: 13px;
+}
 
 body[data-interface="internal"] .internal-intake-document-group {
   margin-top: 16px;
@@ -3348,5 +3381,68 @@ body[data-interface="internal"][data-role="supervisor"] .internal-footer {
   body[data-role="supervisor"] .internal-supervisor-workload .internal-directory-table tbody tr {
     gap: 0 8px;
     padding-inline: 8px;
+  }
+}
+
+@media (max-width: 640px) {
+  body[data-interface="internal"][data-role="admin"] .internal-practice-actions {
+    flex-wrap: wrap;
+  }
+  body[data-interface="internal"][data-role="admin"]
+    :is(.internal-practice-actions .internal-row-icon, .internal-provider-detail-links button) {
+    display: inline-flex;
+    align-items: center;
+    justify-content: center;
+    gap: 6px;
+    width: auto;
+    min-width: 44px;
+    min-height: 44px;
+    height: auto;
+    padding: 8px 10px;
+  }
+  body[data-interface="internal"][data-role="admin"] .internal-admin-action-label {
+    display: inline;
+  }
+  body[data-interface="internal"][data-role="admin"]
+    :is(.internal-practice-detail-page h1, .internal-directory-table th, .internal-topbar > span:last-child) {
+    overflow-wrap: anywhere;
+  }
+
+  body[data-interface="internal"][data-role="admin"]
+    :is(
+      .internal-sidebar nav a,
+      .internal-list-tools input,
+      .internal-list-tools select,
+      .internal-request-form :is(input, select, button),
+      .internal-dialog .portal-form button[type="submit"],
+      .internal-intake-footer button,
+      .internal-pagination button,
+      .internal-management-panel .internal-button-small
+    ) {
+    min-height: 44px;
+  }
+
+  body[data-interface="internal"][data-role="admin"]
+    :is(.internal-list-tools, .internal-request-form, .internal-intake-form) :is(input:not([type="checkbox"]), select, textarea) {
+    min-width: 0;
+    max-width: 100%;
+    font-size: 16px;
+  }
+
+  body[data-interface="internal"][data-role="admin"]
+    :is(.internal-management-panel, .internal-intake-review, .internal-practice-switch) {
+    min-width: 0;
+    overflow-wrap: anywhere;
+  }
+
+  body[data-interface="internal"][data-role="admin"] .internal-pagination {
+    flex-wrap: wrap;
+  }
+  body[data-interface="internal"][data-role="admin"] .internal-intake-form-grid {
+    grid-template-columns: minmax(0, 1fr);
+  }
+  body[data-interface="internal"][data-role="admin"] .internal-request-form button:disabled {
+    opacity: 0.55;
+    cursor: not-allowed;
   }
 }

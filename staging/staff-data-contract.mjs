@@ -219,6 +219,7 @@ export function buildStaffWorkspace({
       providerCount: choice.providerCount,
       payerCount: choice.payerCount ?? 0,
       ownerName: choice.ownerName ?? "Unassigned",
+      ...(actor.role === "admin" && choice.ownerId ? { ownerId: choice.ownerId } : {}),
     })),
     actions: [],
     data: {
